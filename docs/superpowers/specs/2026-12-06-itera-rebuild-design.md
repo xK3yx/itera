@@ -117,6 +117,13 @@ Some skills can't be learned to a working level from courses alone, because prac
 - **Drafted by Claude** from O*NET's education data, its degree-programme (CIP) and apprenticeship (RAPIDS) crosswalks, and official public pages. The **owner reviews it** together with the course catalogue (the same Owner STOP).
 - **Display:** a Formal route card at the top of the pathway, before step 1 (it's not a step, and it has no recall). Its footer reads "Routes and names differ by country." Non-gated skills that match an entry (e.g. "computer science") show it collapsed as "Want this formally?" instead.
 - **No job links in Itera** (that belongs to Echelon).
+- **Fit with the index-card world (direction B):**
+  - **Not a card:** the Formal route is not a step card, so it has **no ruled lines and no red top rule**. Red is reserved for the recall action, and the restraint rule keeps ruled lines to the step and recall cards. It's a plain white panel with the standard border, a heading in the blue rail colour, placed between the pathway header and the step tabs.
+  - **Outside the progress system:** it isn't dealt as a card on the Building screen, isn't in the step tabs, the review box or the "N of M recalled" count, and has no "Recall this card" action.
+  - **Type:** durations and levels set in Courier Prime, like the app's other counts and dates, e.g. "about 4–5 years (US programmes)"; text in Karla.
+  - **Motion:** none. The card flip stays the app's one motion.
+  - **Open or closed:** gated routes start open on the first visit and remember being closed. "Want this formally?" is a single collapsed row. On phones it sits below the "3 due" bar, collapsed by default.
+  - **Print view:** included, before step 1.
 
 ### 5.4 Key points and recall (progress)
 
