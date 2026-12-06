@@ -175,6 +175,27 @@ All paths are relative to `itera-backend/`.
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat: Open Library-confirmed books and practice map`
 
+### Task 5b: Formal routes
+
+**Files:**
+- Create: `app/pathways/formal_routes.py`, `data/catalogue/formal_routes.yaml` (two entries as a placeholder until Task 10)
+- Test: `tests/test_formal_routes.py`
+
+**Interfaces:**
+- Pydantic `FormalRoute{id, tags, aliases, gated: bool, summary, ladder: list[{step, detail?}], naming_notes: list[str], licence_note: str|None, sources: list[{title, url}]}`, plus `load_formal_routes(path) -> list[FormalRoute]`. It rejects duplicate ids and non-https sources.
+- `match_formal_route(skill: str, routes) -> FormalRoute | None`: `normalise_skill`, then exact tag → alias → `token_set_ratio` ≥ 90. No LLM.
+- The pathway gets `formal_route` (JSONB, nullable) and `formal_route_collapsed: bool` (= `not route.gated`). Add a migration column on `pathways`. Both builders (Tasks 6 and 7) set it, and `GET /api/pathways/{id}` returns it.
+- Every `sources` URL passes `verify_url()` at catalogue check time (Task 10's CLI).
+
+- [ ] **Step 1: Write failing tests**
+  - "I want to learn law" → the law route, `gated` true
+  - "criminal justice" → matches the law or criminal-justice entry by alias
+  - "python" → None
+  - a non-gated match → `formal_route_collapsed` true
+  - a duplicate id → load error
+- [ ] **Step 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Commit** `feat: formal routes for degree- and licence-gated skills`
+
 ### Task 6: Anchored builder
 
 **Files:**
@@ -311,7 +332,12 @@ Practice platforms must be free to use (at least a free tier with real exercises
 
 - [ ] **Step 1:** For each course, from its own pages: units with URLs, hours estimate, problem sets with URLs, 3–6 key points per unit written from the unit's stated content, `readings` from the syllabus, tags/aliases, level, priority, prerequisites, next.
 - [ ] **Step 2:** Run `uv run python -m app.catalogue.check data/catalogue/courses.yaml`. (Add this small CLI: it validates and runs `verify_many` on every URL, then prints the dead ones.) Expected: 0 schema errors, 0 dead links.
-- [ ] **Step 3:** Write `docs/catalogue-review.md` with one row per course (institution, units, problem sets count, why chosen) plus the practice map.
+- [ ] **Step 2b:** Draft `data/catalogue/formal_routes.yaml` with about 20 entries: law, criminal justice, medicine, nursing, pharmacy, dentistry, physiotherapy, veterinary medicine, psychology/counselling, social work, teaching, accounting, architecture, civil/electrical/mechanical engineering, electrician, plumbing, welding, carpentry, and computer science (non-gated).
+  - Use O*NET OnLine's education, CIP and apprenticeship sections for the matching occupations, plus official public pages.
+  - Degree levels and fields only, never universities or programmes.
+  - Each entry gets `naming_notes` for known international differences.
+  - Run the catalogue check CLI over its `sources` (0 dead).
+- [ ] **Step 3:** Write `docs/catalogue-review.md` with one row per course (institution, units, problem sets count, why chosen) plus the practice map, plus a table of the formal routes (skill → gated? → ladder → naming notes).
 - [ ] **Step 4: Commit** `feat: initial course catalogue and practice map`
 - [ ] **STOP: owner reviews `docs/catalogue-review.md` and approves or requests changes before Task 11.**
 

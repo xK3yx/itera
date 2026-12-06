@@ -101,6 +101,23 @@ With no YouTube key, or when the quota is used up, a step still has its verified
 - Each pathway shows up to 4 books, and each step can have one "read alongside" book with a chapter note when anchored readings give one.
 - Results are cached per skill in `book_cache` for 30 days.
 
+### 5.3b Formal routes (added 2026-12-07)
+
+Some skills can't be learned to a working level from courses alone, because practising them needs a degree, an apprenticeship or a licence (law, nursing, medicine, pharmacy, architecture, licensed engineering, teaching, social work, accounting, electrical work, plumbing, welding and similar). For these, the pathway opens with a **Formal route** card before the first step, so a learner knows the real route up front and uses the free courses to explore or prepare.
+
+- **Data:** a curated, committed `itera-backend/data/catalogue/formal_routes.yaml`, about 20 entries. Each entry has:
+  - `id`, `tags`, `aliases` (matched like the course catalogue: exact tag → alias → fuzzy ≥ 90; no LLM);
+  - `gated` (true = a credential is normally required to practise);
+  - `summary` (one plain sentence);
+  - `ladder` (steps in the owner's terms: diploma / associate degree, foundation / pre-university, bachelor's with specialisations, master's, professional degree, PhD, apprenticeship, on-the-job training);
+  - `naming_notes` (international differences, e.g. law is an undergraduate LLB in the UK, Bangladesh and Malaysia but a postgraduate JD in the US);
+  - `licence_note` (only where a licence is usual: "many countries require … check the rules where you'll work");
+  - `sources` (verified links, e.g. O*NET OnLine's education and apprenticeship pages for the matching occupation).
+- **Never specific universities or programmes,** only degree levels and fields of study (the owner's decision: institution data goes stale, and admission can't be promised).
+- **Drafted by Claude** from O*NET's education data, its degree-programme (CIP) and apprenticeship (RAPIDS) crosswalks, and official public pages. The **owner reviews it** together with the course catalogue (the same Owner STOP).
+- **Display:** a Formal route card at the top of the pathway, before step 1 (it's not a step, and it has no recall). Its footer reads "Routes and names differ by country." Non-gated skills that match an entry (e.g. "computer science") show it collapsed as "Want this formally?" instead.
+- **No job links in Itera** (that belongs to Echelon).
+
 ### 5.4 Key points and recall (progress)
 
 Every step has 3 to 6 key points: from the catalogue (anchored) or from the outline call (generated). They are stored on the step in Postgres. Nothing is embedded and no vector store is used.
