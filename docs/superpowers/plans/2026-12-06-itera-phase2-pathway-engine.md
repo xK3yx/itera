@@ -1,6 +1,6 @@
 # Itera Phase 2: Pathway Engine Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use anthropic-skills:lean-plan-execution with superpowers:executing-plans: do the tasks yourself in this session, one at a time, no implementer subagents. Before the PR, run one realistic end-to-end check (see CLAUDE.md, Working lean). Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Replace the old roadmap generator with the anchored-hybrid pathway engine: a curated course catalogue, a matcher, anchored and generated builders, link verification, real books, practice links, and anonymous pathways with claiming and tracking.
 
