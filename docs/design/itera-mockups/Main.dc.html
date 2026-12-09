@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Itera pathway, course reader</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&amp;family=Libre+Franklin:wght@400;500;600;700&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#1c1c1c}a:hover{color:#555}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #ffffff; color: #1c1c1c; font-family: 'Libre Franklin', system-ui, sans-serif; display: flex; flex-direction: column">
+  <div style="height: 60px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid #1c1c1c">
+    <div style="display: flex; align-items: center; gap: 32px">
+      <div style="font-family: 'Source Serif 4', serif; font-weight: 700; font-size: 22px">Itera</div>
+      <nav style="display: flex; gap: 22px; font-size: 14px"><a href="#" style="text-decoration: none; font-weight: 600; border-bottom: 2px solid #1c1c1c; padding-bottom: 4px">Pathways</a><a href="#" style="text-decoration: none">Journal</a><a href="#" style="text-decoration: none">Review <span style="background: #ffb3d9; padding: 1px 6px; font-weight: 600">3 due</span></a></nav>
+    </div>
+    <div style="display: flex; gap: 12px; align-items: center; font-size: 14px"><a href="#" style="text-decoration: none">Ask the guide</a><span style="width: 32px; height: 32px; border-radius: 50%; background: #1c1c1c; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px">S</span></div>
+  </div>
+
+  <div style="flex: 1; display: grid; grid-template-columns: 300px minmax(0, 1fr) 290px; min-height: 0">
+    <div style="border-right: 1px solid #d6d6d6; padding: 24px 22px; display: flex; flex-direction: column; gap: 4px; overflow: hidden">
+      <div style="font-size: 12px; color: #555">Learn Python · built around</div>
+      <div style="font-family: 'Source Serif 4', serif; font-size: 17px; font-weight: 600; line-height: 1.3; margin-bottom: 12px">CS50's Introduction to Programming with Python, Harvard</div>
+      <div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0"><span style="font-size: 12px; width: 18px; color: #555">0</span><span style="font-size: 15px; background: rgba(255,243,92,0.95); padding: 0 4px">Functions, variables</span><span style="margin-left: auto; font-size: 11px; color: #555">2 Dec</span></div>
+      <div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0"><span style="font-size: 12px; width: 18px; color: #555">1</span><span style="font-size: 15px; background: rgba(255,179,217,0.9); padding: 0 4px">Conditionals</span><span style="margin-left: auto; font-size: 11px; color: #a0165d; font-weight: 600">review</span></div>
+      <div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-left: 3px solid #1c1c1c; margin-left: -12px; padding-left: 9px"><span style="font-size: 12px; width: 18px; color: #555">2</span><span style="font-size: 15px; font-weight: 700">Loops</span><span style="margin-left: auto; font-size: 11px; color: #555">now</span></div>
+      <div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; color: #444"><span style="font-size: 12px; width: 18px; color: #555">3</span><span style="font-size: 15px">Exceptions</span></div>
+      <div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; color: #444"><span style="font-size: 12px; width: 18px; color: #555">4</span><span style="font-size: 15px">Libraries</span></div>
+      <div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; color: #444"><span style="font-size: 12px; width: 18px; color: #555">5</span><span style="font-size: 15px">Unit tests</span></div>
+      <div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; color: #444"><span style="font-size: 12px; width: 18px; color: #555">6</span><span style="font-size: 15px">File I/O</span></div>
+      <div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; color: #444"><span style="font-size: 12px; width: 18px; color: #555">7</span><span style="font-size: 15px">Regular expressions</span></div>
+      <div style="display: flex; gap: 10px; align-items: baseline; padding: 6px 0; color: #444"><span style="font-size: 12px; width: 18px; color: #555">8</span><span style="font-size: 15px">Object-oriented programming</span></div>
+      <div style="margin-top: auto; font-size: 12px; color: #555; border-top: 1px solid #d6d6d6; padding-top: 10px">Highlight fades as time passes since you last recalled a topic.</div>
+    </div>
+
+    <div style="padding: 28px 40px; display: flex; flex-direction: column; gap: 18px; overflow: hidden">
+      <div style="font-size: 13px; color: #555">Step 2 of 10 · about 8 hours</div>
+      <h1 style="margin: 0; font-family: 'Source Serif 4', serif; font-weight: 700; font-size: 40px; line-height: 1.05">Loops</h1>
+      <p style="margin: 0; font-size: 16px; line-height: 1.55; max-width: 560px">Repeat work with <span style="font-family: monospace">while</span> and <span style="font-family: monospace">for</span>, iterate over lists and dictionaries, and know when to stop.</p>
+      <div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0; border-top: 1px solid #1c1c1c">
+        <div style="padding: 14px 16px 14px 0; border-right: 1px solid #d6d6d6">
+          <div style="font-size: 12px; font-weight: 700; margin-bottom: 6px">Lecture</div>
+          <a href="#" style="font-size: 15px; font-weight: 600">CS50P Week 2: Loops</a>
+          <div style="font-size: 13px; color: #555; margin-top: 2px">Harvard · free · video and notes</div>
+        </div>
+        <div style="padding: 14px 0 14px 16px">
+          <div style="font-size: 12px; font-weight: 700; margin-bottom: 6px">Read alongside</div>
+          <a href="#" style="font-size: 15px; font-weight: 600">Automate the Boring Stuff with Python</a>
+          <div style="font-size: 13px; color: #555; margin-top: 2px">Al Sweigart · chapter 2, Flow Control</div>
+        </div>
+      </div>
+      <div style="border-top: 1px solid #1c1c1c; padding-top: 14px">
+        <div style="font-size: 12px; font-weight: 700; margin-bottom: 8px">Problem Set 2</div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; font-size: 15px">
+          <div><span style="font-family: 'Source Serif 4', serif; text-decoration: line-through; color: #555">camelCase</span> <span style="font-size: 11px; color: #555">done 4 Dec</span></div>
+          <div>Coke Machine</div>
+          <div>Just setting up my twttr</div>
+          <div>Vanity Plates</div>
+          <div>Nutrition Facts</div>
+        </div>
+      </div>
+      <div style="margin-top: auto; display: flex; gap: 12px; align-items: center">
+        <a href="#" style="text-decoration: none; background: #1c1c1c; color: #ffffff; padding: 12px 18px; font-weight: 600; font-size: 14px">Log what you learned</a>
+        <a href="#" style="text-decoration: none; border: 1px solid #1c1c1c; padding: 12px 18px; font-size: 14px">More practice: Exercism Python</a>
+      </div>
+    </div>
+
+    <div style="background: #f4f5f7; border-left: 1px solid #d6d6d6; padding: 24px 22px; display: flex; flex-direction: column; gap: 14px; overflow: hidden">
+      <div style="font-size: 12px; font-weight: 700">From your journal</div>
+      <div style="border-bottom: 1px solid #d6d6d6; padding-bottom: 12px">
+        <div style="font-size: 11px; color: #555">3 Dec · Conditionals</div>
+        <div style="font-family: 'Source Serif 4', serif; font-size: 15px; line-height: 1.5; margin-top: 4px">"An <span style="background: rgba(255,243,92,0.9)">elif chain stops at the first true branch</span>, so order matters. match is cleaner when comparing one value."</div>
+        <div style="font-size: 11px; color: #555; margin-top: 4px">Self-check: got it</div>
+      </div>
+      <div>
+        <div style="font-size: 11px; color: #555">2 Dec · Functions, variables</div>
+        <div style="font-family: 'Source Serif 4', serif; font-size: 15px; line-height: 1.5; margin-top: 4px">"return gives a value back; print only shows it. Default arguments let a call skip them."</div>
+        <div style="font-size: 11px; color: #555; margin-top: 4px">Self-check: partly · AI feedback read</div>
+      </div>
+      <div style="margin-top: auto; font-size: 11px; color: #555">Sample pathway for illustration.</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
