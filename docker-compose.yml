@@ -1,0 +1,50 @@
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-itera_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-itera_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # Not published to the host: only the api container can reach it.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-itera_user} -d ${POSTGRES_DB:-itera_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [itera_network]
+
+  api:
+    build: ./itera-backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-itera_user}:${POSTGRES_PASSWORD:-change-me}@db:5432/${POSTGRES_DB:-itera_db}
+      ITERA_STATE_DIR: /app/state
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      # Generated secrets live here so they survive restarts.
+      - api_state:/app/state
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [itera_network]
+
+  web:
+    build: ./itera-frontend
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      - api
+    networks: [itera_network]
+
+volumes:
+  postgres_data:
+  api_state:
+
+networks:
+  itera_network:
+    driver: bridge
