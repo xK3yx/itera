@@ -37,7 +37,6 @@ Itera is an AI-powered personalized learning roadmap generator. Fill in your pro
 |-------|-----------|
 | Backend | Python 3.12 + FastAPI (async) |
 | LLM | Groq (`openai/gpt-oss-120b`, configurable), with Ollama (local, any model) as fallback. Order set by `LLM_PRIMARY` |
-| Vector store | ChromaDB (semantic KB search) |
 | Database | PostgreSQL 15 |
 | ORM | SQLAlchemy (async) + Alembic |
 | Frontend | React 19 + Vite + Tailwind CSS |
@@ -48,36 +47,38 @@ Itera is an AI-powered personalized learning roadmap generator. Fill in your pro
 ## Getting Started
 
 ### Prerequisites
-- Docker Desktop
-- A [Groq API key](https://console.groq.com) (free tier available) — **or** Ollama running locally with a model pulled (e.g. `ollama pull qwen2.5:7b`)
+- Docker Desktop (running)
+- Optional: a free [Groq API key](https://console.groq.com) for AI features, or Ollama running locally
 
-### Run with Docker
+### Setup
 
-```bash
-git clone https://github.com/xK3yx/itera.git
-cd itera/itera-backend
+1. Copy `.env.example` to `.env` (optionally add your Groq key there):
+   ```
+   copy .env.example .env      # Windows
+   cp .env.example .env        # macOS / Linux
+   ```
+2. Start everything:
+   ```
+   docker compose up --build
+   ```
+3. Open **http://localhost:8080**.
 
-# Copy the env file and configure your keys
-cp .env.example .env
+Migrations run automatically and secrets are generated on first start. Itera starts without any API keys; the AI features are limited until you add one.
 
-docker compose up --build -d
-```
-
-Open **http://localhost** in your browser.
-
-Alembic migrations run automatically on container start — no manual step needed.
+If something fails, run `scripts\doctor.ps1` (Windows) or `scripts/doctor.sh`. It checks Docker, ports, `.env` and the API, and says how to fix what it finds. If port 8080 or 8000 is taken, change `WEB_PORT` or `API_PORT` in `.env`.
 
 ### Environment Variables
 
-All settings live in `itera-backend/.env` (start from `.env.example`). The important ones:
+All settings live in `.env` at the repo root (start from `.env.example`). The important ones:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `SECRET_KEY`, `JWT_SECRET_KEY` | Yes | Long random strings |
-| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Yes | Database credentials; Docker Compose builds `DATABASE_URL` from these |
+| `WEB_PORT`, `API_PORT` | Optional | Ports on your machine (defaults `8080`, `8000`) |
+| `SECRET_KEY`, `JWT_SECRET_KEY` | Optional | Generated automatically while left as `change-me` |
+| `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Optional | Database credentials; Docker Compose builds `DATABASE_URL` from these |
 | `LLM_PRIMARY` | Optional | Provider tried first: `groq` (default) or `ollama`. The other is the fallback |
-| `GROQ_API_KEY` | One LLM required | Groq API key. When empty, only Ollama is used |
-| `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | One LLM required | Local LLM (default model `qwen2.5:7b`) |
+| `GROQ_API_KEY` | Optional | Groq API key. When empty, only Ollama is used |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | Optional | Local LLM (default model `qwen2.5:7b`) |
 | `GROQ_MODEL` | Optional | Groq model to use (default `openai/gpt-oss-120b`). Groq retires models periodically |
 | `GROQ_MAX_RETRIES` | Optional | Retries for Groq rate-limit errors (default `8`) |
 | `KB_CONCURRENCY` | Optional | Knowledge-base LLM calls run at once (default `1`; raise on a paid Groq tier or a parallel Ollama) |
@@ -90,8 +91,8 @@ All settings live in `itera-backend/.env` (start from `.env.example`). The impor
 ```bash
 # Backend (uses in-memory SQLite, no Postgres or LLM needed)
 cd itera-backend
-pip install -r requirements.txt
-pytest
+uv sync
+uv run pytest
 
 # Frontend
 cd itera-frontend
@@ -122,11 +123,9 @@ itera/
 │   │   ├── services/
 │   │   │   ├── roadmap_service.py      # Full generation pipeline
 │   │   │   ├── llm_tracker.py          # Tracked LLM calls with hallucination detection
-│   │   │   ├── fuzzy_match.py          # Semantic progress log matching
-│   │   │   └── chroma_service.py       # ChromaDB vector store
+│   │   │   ├── fuzzy_match.py          # Keyword progress log matching
 │   │   └── config.py
 │   ├── alembic/versions/               # Database migrations
-│   └── docker-compose.yml
 └── itera-frontend/
     ├── src/
     │   ├── pages/
@@ -181,16 +180,16 @@ itera/
 
 ```bash
 # Start everything (builds images, runs migrations automatically)
-docker compose up --build -d
+docker compose up --build
 
 # View API logs
-docker logs itera_api -f
+docker compose logs -f api
 
 # View background KB generation logs
-docker logs itera_api 2>&1 | grep KB-BG
+docker compose logs api | grep KB-BG
 
 # Check resource cache
-docker exec itera_postgres psql -U itera_user -d itera_db -P pager=off \
+docker compose exec db psql -U itera_user -d itera_db -P pager=off \
   -c "SELECT search_query, hit_count, jsonb_array_length(resources) AS resources FROM resource_cache ORDER BY hit_count DESC;"
 
 # Stop

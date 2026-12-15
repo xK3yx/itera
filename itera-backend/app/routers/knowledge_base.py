@@ -15,7 +15,6 @@ from app.database import get_db
 from app.middleware.auth_middleware import get_current_user
 from app.models.user import User
 from app.models.generated_roadmap import GeneratedRoadmap, KnowledgeBase
-from app.services.chroma_service import reindex_single_topic
 from app.services.roadmap_service import _generate_single_topic_kb, _slugify
 
 logger = logging.getLogger(__name__)
@@ -136,12 +135,6 @@ async def update_kb_entry(
     flag_modified(kb, "data")
     await db.commit()
 
-    # Re-index in ChromaDB
-    try:
-        reindex_single_topic(str(roadmap_id), topic_id, topic_entry)
-        logger.info("[KB] Re-indexed topic %s in roadmap %s after edit", topic_id, roadmap_id)
-    except Exception as e:
-        logger.warning("[KB] ChromaDB re-index failed after edit: %s", e)
 
     return {"status": "updated", "topic_id": topic_id, "version_hash": topic_entry["version_hash"]}
 
@@ -200,11 +193,5 @@ async def regenerate_kb_entry(
     flag_modified(kb, "data")
     await db.commit()
 
-    # Re-index in ChromaDB
-    try:
-        reindex_single_topic(str(roadmap_id), topic_id, new_entry)
-        logger.info("[KB] Re-indexed topic %s after regeneration", topic_id)
-    except Exception as e:
-        logger.warning("[KB] ChromaDB re-index failed after regeneration: %s", e)
 
     return {"status": "regenerated", "topic_id": topic_id, "generation_status": new_entry.get("generation_status"), "version_hash": new_entry.get("version_hash")}

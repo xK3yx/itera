@@ -1,5 +1,6 @@
 # Environment files
 **/.env
+.env.local
 **/__pycache__/
 *.pyc
 
@@ -22,5 +23,5 @@ build/
 # OS
 .DS_Store
 Thumbs.db
-# Local vector store
-chroma_data/
+# Generated secrets when running outside Docker
+.itera-state/
