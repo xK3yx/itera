@@ -1,6 +1,6 @@
 """
 Fuzzy keyword matching for progress log validation.
-Used as a secondary signal alongside ChromaDB cosine similarity.
+Drives the keyword relevance layer of progress checks.
 """
 from difflib import SequenceMatcher
 

@@ -136,8 +136,6 @@ async def test_admin_endpoints_reject_regular_users(client):
     for path in ("/api/v3/admin/llm-logs", "/api/v3/admin/progress-logs"):
         res = await client.get(path, headers=headers)
         assert res.status_code == 403, path
-    res = await client.post("/api/v3/admin/reindex-all", headers=headers)
-    assert res.status_code == 403
 
 
 async def test_admin_endpoints_allow_configured_admin(client):

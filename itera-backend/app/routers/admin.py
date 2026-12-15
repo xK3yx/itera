@@ -23,19 +23,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v3/admin", tags=["Admin v3"])
 
 
-# ---------- Utility: Re-index all roadmaps ----------
-
-@router.post("/reindex-all")
-async def reindex_all(
-    current_user: User = Depends(get_admin_user),
-    db: AsyncSession = Depends(get_db),
-):
-    """Re-index all roadmaps' KB entries in ChromaDB with the rich format."""
-    from app.services.chroma_service import reindex_all_roadmaps
-    await reindex_all_roadmaps(db)
-    return {"status": "ok", "message": "Re-index complete. Check server logs for details."}
-
-
 # ---------- A. LLM Call Logs ----------
 
 @router.get("/llm-logs")

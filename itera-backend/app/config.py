@@ -23,9 +23,6 @@ class Settings(BaseSettings):
     # Empty means admin endpoints are disabled for everyone.
     admin_emails: str = ""
 
-    # ChromaDB persistence directory (mounted as a volume in Docker)
-    chroma_path: str = "./chroma_data"
-
     # Which LLM provider to try first: "groq" or "ollama". The other is the fallback.
     # Groq is skipped when GROQ_API_KEY is empty.
     llm_primary: str = "groq"

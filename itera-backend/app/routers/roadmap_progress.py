@@ -11,7 +11,7 @@ from app.middleware.auth_middleware import get_current_user
 from app.models.user import User
 from app.models.generated_roadmap import GeneratedRoadmap, KnowledgeBase
 from app.models.roadmap_enrollment import RoadmapEnrollment, TopicProgressLog
-from app.services.chroma_service import index_knowledge_base, get_topic_relevance
+from app.services.relevance import relevance_passes
 from app.services.llm_client import extract_and_parse_json
 from app.services.llm_tracker import tracked_llm_call
 from app.services.fuzzy_match import fuzzy_keyword_match
@@ -56,15 +56,6 @@ async def enroll_in_roadmap(
     enrollment = RoadmapEnrollment(user_id=current_user.id, roadmap_id=rm.id, completed_topic_ids=[])
     db.add(enrollment)
     await db.flush()
-
-    # Index KB into ChromaDB
-    kb_result = await db.execute(select(KnowledgeBase).where(KnowledgeBase.roadmap_id == rm.id))
-    kb = kb_result.scalar_one_or_none()
-    if kb and kb.data:
-        try:
-            index_knowledge_base(str(rm.id), kb.data)
-        except Exception as e:
-            logger.warning("[Enroll] ChromaDB indexing failed: %s", e)
 
     logger.info("[Enroll] User %s enrolled in roadmap %s", current_user.id, rm.id)
     return {"data": _enrollment_dict(enrollment, rm)}
@@ -136,49 +127,27 @@ async def log_progress(
     if topic_id in completed:
         return _reject(db, enrollment, topic_id, log_text, "Topic already completed.")
 
-    # --- LAYER 4: Combined relevance — ChromaDB semantic + fuzzy keyword matching ---
-    match_details = {}
+    # --- LAYER 4: Keyword relevance (fuzzy match against KB validation_keywords) ---
+    keyword_result = {"match_percentage": 0.0, "matched_keywords": [], "unmatched_keywords": [], "total_keywords": 0, "matched_count": 0}
     try:
-        # 4a. ChromaDB semantic similarity
-        semantic_score = get_topic_relevance(str(roadmap_id), topic_id, log_text)
-        logger.info("[Progress] Topic %s semantic score: %.3f", topic_id, semantic_score)
+        kb_result = await db.execute(select(KnowledgeBase).where(KnowledgeBase.roadmap_id == roadmap_id))
+        kb = kb_result.scalar_one_or_none()
+        if kb and kb.data:
+            topics_list = kb.data.get("topics", [])
+            topic_kb_entry = next((t for t in topics_list if t.get("topic_id") == topic_id), None)
+            if topic_kb_entry:
+                keyword_result = fuzzy_keyword_match(log_text, topic_kb_entry)
+                logger.info("[Progress] Topic %s keyword match: %.1f%% (%d/%d)", topic_id, keyword_result["match_percentage"], keyword_result["matched_count"], keyword_result["total_keywords"])
+    except Exception as kw_err:
+        logger.warning("[Progress] Keyword match failed: %s", kw_err)
 
-        # 4b. Fuzzy keyword matching against KB validation_keywords
-        keyword_result = {"match_percentage": 0.0, "matched_keywords": [], "unmatched_keywords": [], "total_keywords": 0, "matched_count": 0}
-        try:
-            kb_result = await db.execute(select(KnowledgeBase).where(KnowledgeBase.roadmap_id == roadmap_id))
-            kb = kb_result.scalar_one_or_none()
-            if kb and kb.data:
-                topics_list = kb.data.get("topics", [])
-                topic_kb_entry = next((t for t in topics_list if t.get("topic_id") == topic_id), None)
-                if topic_kb_entry:
-                    keyword_result = fuzzy_keyword_match(log_text, topic_kb_entry)
-                    logger.info("[Progress] Topic %s keyword match: %.1f%% (%d/%d)", topic_id, keyword_result["match_percentage"], keyword_result["matched_count"], keyword_result["total_keywords"])
-        except Exception as kw_err:
-            logger.warning("[Progress] Keyword match failed: %s", kw_err)
-
-        # 4c. Combined score: semantic (60%) + keyword (40%)
-        combined_score = (semantic_score * 0.6) + (keyword_result["match_percentage"] / 100.0 * 0.4)
-        passes_relevance = combined_score >= 0.45 or keyword_result["match_percentage"] >= 15.0
-
-        match_details = {
-            "semantic_score": round(semantic_score, 4),
-            "keyword_match_percentage": keyword_result["match_percentage"],
-            "keywords_matched": keyword_result["matched_keywords"],
-            "keywords_missed": keyword_result["unmatched_keywords"],
-            "combined_score": round(combined_score, 4),
-        }
-
-        logger.info("[Progress] Topic %s combined_score=%.3f passes=%s", topic_id, combined_score, passes_relevance)
-
-        if not passes_relevance:
-            return _reject(
-                db, enrollment, topic_id, log_text,
-                f"Log doesn't seem relevant to this topic (combined score: {combined_score:.2f}). Be more specific about what you learned.",
-                match_details=match_details,
-            )
-    except Exception as e:
-        logger.warning("[Progress] Relevance check failed: %s — skipping", e)
+    passes_relevance, match_details = relevance_passes(keyword_result)
+    if not passes_relevance:
+        return _reject(
+            db, enrollment, topic_id, log_text,
+            f"Log doesn't seem relevant to this topic (keyword match: {keyword_result['match_percentage']:.0f}%). Be more specific about what you learned.",
+            match_details=match_details,
+        )
 
     # --- LAYER 5: LLM specificity check (focused prompt — only topic context, no full roadmap) ---
     try:
