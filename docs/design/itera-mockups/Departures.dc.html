@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Itera pathway, departures</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&amp;family=Barlow:wght@400;500;600&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#111}a:hover{color:#444}
+</style>
+</helmet>
+<div style="width: 1280px; height: 800px; box-sizing: border-box; background: #f3f3f1; color: #111111; font-family: 'Barlow', system-ui, sans-serif; display: flex; flex-direction: column">
+  <div style="height: 60px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; border-bottom: 1px solid #cfcfcb; background: #ffffff">
+    <div style="display: flex; align-items: center; gap: 32px">
+      <div style="font-family: 'Barlow Condensed', sans-serif; font-weight: 700; font-size: 26px; letter-spacing: 0.02em">ITERA</div>
+      <nav style="display: flex; gap: 22px; font-size: 14px"><a href="#" style="text-decoration: none; font-weight: 600">Pathways</a><a href="#" style="text-decoration: none; color: #555">Journal</a><a href="#" style="text-decoration: none; color: #555">Review</a></nav>
+    </div>
+    <a href="#" style="text-decoration: none; font-size: 14px; border: 1px solid #111; padding: 8px 14px">Ask the guide</a>
+  </div>
+
+  <div style="background: #161616; color: #f5f5f2; padding: 18px 32px 20px; flex: none">
+    <div style="display: grid; grid-template-columns: 110px minmax(0, 1fr) 220px 140px; gap: 16px; font-family: 'Barlow Condensed', sans-serif; font-size: 13px; color: #9a9a96; letter-spacing: 0.08em; padding-bottom: 8px; border-bottom: 1px solid #333">
+      <span>WHEN</span><span>NEXT UP</span><span>PATHWAY</span><span>STATUS</span>
+    </div>
+    <div style="display: grid; grid-template-columns: 110px minmax(0, 1fr) 220px 140px; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid #2a2a2a; font-family: 'Barlow Condensed', sans-serif; font-size: 24px; font-weight: 600">
+      <span>TODAY</span><span>CONDITIONALS · REVIEW</span><span style="font-size: 18px; color: #c9c9c4">LEARN PYTHON</span><span style="color: #ffb000">DUE</span>
+    </div>
+    <div style="display: grid; grid-template-columns: 110px minmax(0, 1fr) 220px 140px; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid #2a2a2a; font-family: 'Barlow Condensed', sans-serif; font-size: 24px; font-weight: 600">
+      <span>TODAY</span><span>LOOPS · PROBLEM SET 2</span><span style="font-size: 18px; color: #c9c9c4">LEARN PYTHON</span><span>1 OF 5 DONE</span>
+    </div>
+    <div style="display: grid; grid-template-columns: 110px minmax(0, 1fr) 220px 140px; gap: 16px; align-items: center; padding: 10px 0; font-family: 'Barlow Condensed', sans-serif; font-size: 24px; font-weight: 600">
+      <span>THU</span><span>VERB CONJUGATION · REVIEW</span><span style="font-size: 18px; color: #c9c9c4">SPANISH A1</span><span style="color: #9a9a96">ON TIME</span>
+    </div>
+  </div>
+
+  <div style="flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; padding: 26px 32px; min-height: 0">
+    <div style="background: #ffffff; border: 1px solid #cfcfcb; padding: 24px 28px; display: flex; flex-direction: column; gap: 14px">
+      <div style="font-size: 13px; color: #555">Learn Python · step 2 of 10 · built around CS50P, Harvard</div>
+      <h1 style="margin: 0; font-family: 'Barlow Condensed', sans-serif; font-size: 40px; font-weight: 700">Loops</h1>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; font-size: 14px">
+        <div><div style="font-weight: 600">Watch</div><a href="#">CS50P Week 2: Loops</a></div>
+        <div><div style="font-weight: 600">Read</div><a href="#">Automate the Boring Stuff, ch. 2</a></div>
+        <div><div style="font-weight: 600">Practice</div><a href="#">Problem Set 2 (5 problems)</a></div>
+      </div>
+      <div style="margin-top: auto; display: flex; gap: 12px">
+        <a href="#" style="text-decoration: none; background: #111111; color: #ffffff; padding: 12px 18px; font-weight: 600; font-size: 14px">Log what you learned</a>
+        <a href="#" style="text-decoration: none; border: 1px solid #111111; padding: 12px 18px; font-size: 14px">Open full pathway</a>
+      </div>
+    </div>
+    <div style="background: #ffffff; border: 1px solid #cfcfcb; padding: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+      <div style="font-weight: 600; font-size: 16px">Your pathways</div>
+      <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #e3e3df; padding: 8px 0"><span>Learn Python</span><span style="color: #555">3 / 10</span></div>
+      <div style="display: flex; justify-content: space-between; border-bottom: 1px solid #e3e3df; padding: 8px 0"><span>Spanish A1</span><span style="color: #555">5 / 12</span></div>
+      <div style="display: flex; justify-content: space-between; padding: 8px 0"><span>Watercolour basics</span><span style="color: #555">0 / 8</span></div>
+      <div style="margin-top: auto; font-size: 11px; color: #555">Sample pathways for illustration.</div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
