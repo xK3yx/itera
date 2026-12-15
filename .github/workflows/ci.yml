@@ -45,7 +45,7 @@ jobs:
       - run: docker compose build
       - name: API image is under 400 MB
         run: |
-          size=$(docker image inspect "$(docker compose images api -q)" --format '{{.Size}}')
+          size=$(docker image inspect itera-api --format '{{.Size}}')
           echo "api image: $size bytes"
           test "$size" -lt 400000000
       - run: docker compose up -d

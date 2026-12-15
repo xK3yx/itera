@@ -16,6 +16,7 @@ services:
     networks: [itera_network]
 
   api:
+    image: itera-api
     build: ./itera-backend
     env_file: .env
     environment:
