@@ -36,3 +36,29 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose build
+      - name: API image is under 400 MB
+        run: |
+          size=$(docker image inspect "$(docker compose images api -q)" --format '{{.Size}}')
+          echo "api image: $size bytes"
+          test "$size" -lt 400000000
+      - run: docker compose up -d
+      - name: API becomes healthy within 120 s
+        run: |
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:8000/health && exit 0
+            sleep 2
+          done
+          docker compose logs api
+          exit 1
+      - run: curl -f http://localhost:8080/
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+      - run: docker compose down -v
