@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, delete
 from app.database import get_db
 from app.middleware.auth_middleware import get_current_user
+from app.config import get_settings
 from app.models.user import User
 from app.models.generated_roadmap import GeneratedRoadmap
 from app.services.roadmap_service import generate_roadmap as _generate_roadmap
@@ -59,10 +60,14 @@ async def generate_roadmap(
         return {"data": _roadmap_to_dict(rm)}
     except Exception as exc:
         logger.error("[Roadmap] Generation failed: %s", exc, exc_info=True)
-        raise HTTPException(
-            status_code=502,
-            detail="Roadmap generation failed. Check that Ollama or Groq is reachable and try again.",
-        )
+        if not get_settings().groq_api_key:
+            detail = (
+                "Roadmap generation needs an AI key. Add a free Groq key to .env "
+                "(https://console.groq.com/keys) and restart Itera with: docker compose up -d"
+            )
+        else:
+            detail = "The AI service didn't respond. Please try again in a minute."
+        raise HTTPException(status_code=502, detail=detail)
 
 
 @router.get("/")

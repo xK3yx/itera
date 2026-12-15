@@ -142,3 +142,34 @@ async def test_admin_endpoints_allow_configured_admin(client):
     headers = await register(client, "admin@example.com", "admin")
     res = await client.get("/api/v3/admin/llm-logs", headers=headers)
     assert res.status_code == 200, res.text
+
+
+async def _failing_generate(client, headers, groq_key):
+    from types import SimpleNamespace
+
+    with patch("app.routers.generated_roadmaps._generate_roadmap", side_effect=RuntimeError("boom")), \
+         patch("app.routers.generated_roadmaps.get_settings", return_value=SimpleNamespace(groq_api_key=groq_key)):
+        return await client.post(
+            "/api/v3/roadmaps/generate",
+            json={"target_role": "Data Analyst", "learning_goal": "Become a data analyst in 6 months"},
+            headers=headers,
+        )
+
+
+async def test_generate_without_ai_key_tells_user_to_add_one(client):
+    headers = await register(client)
+    res = await _failing_generate(client, headers, groq_key="")
+    assert res.status_code == 502
+    assert res.json()["detail"] == (
+        "Roadmap generation needs an AI key. Add a free Groq key to .env "
+        "(https://console.groq.com/keys) and restart Itera with: docker compose up -d"
+    )
+
+
+async def test_generate_failure_with_key_says_service_did_not_respond(client):
+    headers = await register(client)
+    res = await _failing_generate(client, headers, groq_key="gsk_set")
+    assert res.status_code == 502
+    detail = res.json()["detail"]
+    assert "didn't respond" in detail and "try again in a minute" in detail
+    assert "console.groq.com" not in detail
