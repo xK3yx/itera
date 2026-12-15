@@ -42,9 +42,11 @@ def ensure_local_secrets(env_local: Path, current: dict[str, str]) -> dict[str, 
     stored = read_env_file(env_local)
     new_lines = []
     for key in SECRET_KEYS:
+        if _is_real(merged.get(key)):
+            continue  # a real value from env/.env always wins
         if _is_real(stored.get(key)):
             merged[key] = stored[key]
-        elif not _is_real(merged.get(key)):
+        else:
             merged[key] = secrets.token_urlsafe(48)[:64]
             new_lines.append(f"{key}={merged[key]}\n")
     if new_lines:

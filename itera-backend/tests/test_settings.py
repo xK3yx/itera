@@ -76,3 +76,13 @@ def test_env_vars_win_over_files(tmp_path, monkeypatch):
     monkeypatch.setenv("ADMIN_EMAILS", "env@x.com")
     s = load_settings(env_file=env, state_dir=tmp_path / "state")
     assert s.admin_emails == "env@x.com"
+
+
+def test_real_env_value_beats_stale_stored_secret(tmp_path):
+    from app.env_files import ensure_local_secrets
+
+    local = tmp_path / "secrets.env"
+    local.write_text("SECRET_KEY=generated-earlier\nJWT_SECRET_KEY=generated-jwt\n")
+    merged = ensure_local_secrets(local, {"SECRET_KEY": "mine-set-later", "JWT_SECRET_KEY": "change-me"})
+    assert merged["SECRET_KEY"] == "mine-set-later"
+    assert merged["JWT_SECRET_KEY"] == "generated-jwt"

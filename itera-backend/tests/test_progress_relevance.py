@@ -39,3 +39,11 @@ async def test_reindex_route_gone(client):
     headers = await register(client, "admin@example.com", "admin")
     res = await client.post("/api/v3/admin/reindex-all", headers=headers)
     assert res.status_code in (404, 405)
+
+
+def test_topic_without_keywords_does_not_block_the_log():
+    from app.services.relevance import relevance_passes
+
+    ok, details = relevance_passes({"match_percentage": 0.0, "total_keywords": 0, "matched_keywords": [], "unmatched_keywords": []})
+    assert ok is True
+    assert details["keyword_match_percentage"] == 0.0
