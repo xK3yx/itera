@@ -6,9 +6,9 @@ function Ok($m)   { Write-Host "OK    $m" -ForegroundColor Green }
 function Note($m) { Write-Host "NOTE  $m" -ForegroundColor Yellow }
 function Fix($m, $how) { Write-Host "FIX   $m" -ForegroundColor Red; Write-Host "      -> $how"; $script:fixes++ }
 
-function Get-EnvValue($key, $default) {
-  if (-not (Test-Path .env)) { return $default }
-  $line = Get-Content .env -Encoding UTF8 | Where-Object { $_ -match "^\s*$key\s*=" } | Select-Object -Last 1
+function Get-EnvValue($key, $default, $file = '.env') {
+  if (-not (Test-Path $file)) { return $default }
+  $line = Get-Content $file -Encoding UTF8 | Where-Object { $_ -match "^\s*$key\s*=" } | Select-Object -Last 1
   if (-not $line) { return $default }
   $v = ($line -split '=', 2)[1].Trim().Trim('"').Trim("'")
   if ($v) { return $v } else { return $default }
@@ -28,6 +28,14 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
 if (Test-Path .env) { Ok '.env exists' }
 elseif (Test-Path .env.example) { Copy-Item .env.example .env; Ok '.env was missing; created it from .env.example' }
 else { Fix '.env and .env.example are both missing.' 'Re-clone the repository.' }
+
+# 2b. Upgrade from the old setup: itera-backend/.env is no longer read
+if ((Test-Path .env) -and (Test-Path itera-backend/.env)) {
+  $moved = @('GROQ_API_KEY', 'YOUTUBE_API_KEY', 'ADMIN_EMAILS') | Where-Object {
+    (Get-EnvValue $_ '' 'itera-backend/.env') -and -not (Get-EnvValue $_ '')
+  }
+  if ($moved) { Fix ("itera-backend/.env has a value that .env does not: " + ($moved -join ' ') + ". That old file is no longer read.") 'Copy those lines into .env (the repo root file), then run: docker compose up -d' }
+}
 
 # 3. Ports
 $webPort = [int](Get-EnvValue 'WEB_PORT' '8080'); $apiPort = [int](Get-EnvValue 'API_PORT' '8000')

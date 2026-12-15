@@ -6,11 +6,12 @@ ok()   { echo "OK    $1"; }
 note() { echo "NOTE  $1"; }
 fix()  { echo "FIX   $1"; echo "      -> $2"; fixes=$((fixes + 1)); }
 
-envval() { # envval KEY DEFAULT : value from .env (BOM/CRLF/quotes safe)
+fileval() { # fileval FILE KEY DEFAULT : value from an env file (BOM/CRLF/quotes safe)
   local v
-  v=$(sed 's/^\xEF\xBB\xBF//' .env 2>/dev/null | tr -d '\r' | grep -E "^$1=" | tail -n1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//')
-  echo "${v:-$2}"
+  v=$(sed 's/^\xEF\xBB\xBF//' "$1" 2>/dev/null | tr -d '\r' | grep -E "^$2=" | tail -n1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//')
+  echo "${v:-$3}"
 }
+envval() { fileval .env "$1" "$2"; } # envval KEY DEFAULT : value from .env
 
 # 1. Docker
 docker_up=0
@@ -29,6 +30,17 @@ elif [ -f .env.example ]; then
   cp .env.example .env && ok ".env was missing; created it from .env.example"
 else
   fix ".env and .env.example are both missing." "Re-clone the repository."
+fi
+
+# 2b. Upgrade from the old setup: itera-backend/.env is no longer read
+if [ -f .env ] && [ -f itera-backend/.env ]; then
+  moved=""
+  for key in GROQ_API_KEY YOUTUBE_API_KEY ADMIN_EMAILS; do
+    if [ -n "$(fileval itera-backend/.env $key '')" ] && [ -z "$(envval $key '')" ]; then moved="$moved $key"; fi
+  done
+  if [ -n "$moved" ]; then
+    fix "itera-backend/.env has a value that .env does not:$moved. That old file is no longer read." "Copy those lines into .env (the repo root file), then run: docker compose up -d"
+  fi
 fi
 
 # 3. Ports
