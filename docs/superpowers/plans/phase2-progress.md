@@ -23,6 +23,7 @@ Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16
 | Fix: contact in Wikipedia's User-Agent (`WIKIPEDIA_CONTACT`) | `a5aa832` | 258 |
 | Fix: shorter article names accepted, works and people rejected | `3ef63ba` | 275 |
 | Fix: "I know X" clauses move to background before matching | `ab96397` | 290 |
+| Fix: only knowledge clauses move; full text matched if the rest matches nothing | `5344b7f` | 302 |
 
 The catalogue is approved. **Stopped before Task 11** as the owner asked: YouTube's quota resets at 14:00
 Asia/Dhaka, and they say "go" after that. Then: Task 11 with R1 and R2, one whole-branch review (Sonnet, one fix
@@ -40,8 +41,6 @@ No Wikipedia rate limiting. Most YouTube lookups still failed (quota).
 
 ## Seen, not changed
 
-- "I have an exam on calculus next week, help me" moves the subject into the background and matches "help me".
-  It follows the "I have X" rule literally. For the whole-branch review.
 - The subset rule accepts a single general word ("Law" for "Tort law") if Wikipedia ranks it first; not seen live.
 
 ## Reading links (part C)
