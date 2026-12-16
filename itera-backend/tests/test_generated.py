@@ -237,3 +237,29 @@ async def test_books_are_proposed_for_the_skill(db_session, llm, monkeypatch):
     draft, _ = await _build(db_session, {"text": "watercolour"})
     assert draft.books == [{"work_key": "/works/OL1W"}]
     assert seen[0][0] == "watercolour" and seen[0][2] is generated.llm_propose_books
+
+
+async def test_rules_that_do_not_apply_are_left_out_of_the_prompt(llm):
+    # With nothing to leave out and no language named, these rules made the real model return no steps.
+    fake = llm(_outline())
+    await outline("watercolour", {"text": "watercolour painting"})
+    prompt = fake.text().lower()
+    assert "background" not in prompt and "programming language" not in prompt
+
+
+async def test_the_language_rule_is_there_when_one_is_named(llm):
+    fake = llm(_outline())
+    await outline("python", {"text": "python"})
+    assert "only programming languages the learner named" in fake.text().lower()
+
+
+async def test_a_slow_video_lookup_does_not_hold_the_step(db_session, monkeypatch):
+    async def slow(*args):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(generated, "find_youtube", slow)
+    monkeypatch.setattr(generated, "VIDEO_TIMEOUT_S", 0.05)
+    async with _client() as client:
+        draft = await asyncio.wait_for(
+            fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key", platforms=PLATFORMS), 2)
+    assert draft.resources == []

@@ -258,3 +258,21 @@ async def test_retries_a_short_burst_limit(monkeypatch):
 
 async def _noop():
     return None
+
+
+@pytest.mark.asyncio
+async def test_a_spent_daily_quota_is_not_retried(monkeypatch):
+    calls = []
+
+    async def no_sleep(seconds):
+        raise AssertionError("waiting cannot bring back a daily quota")
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(429, json={"error": {"message": "Quota exceeded for limit 'Search Queries per day'"}})
+
+    monkeypatch.setattr(rs.asyncio, "sleep", no_sleep)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(RuntimeError, match="429"):
+            await rs._yt_search(client, "key", "law", "video")
+    assert len(calls) == 1

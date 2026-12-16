@@ -30,6 +30,7 @@ logger = logging.getLogger(__name__)
 MIN_STEPS, MAX_STEPS = 6, 12
 ATTEMPTS = 2
 FILL_AT_ONCE = 3
+VIDEO_TIMEOUT_S = 5.0  # a video is optional; the first step must appear within 10 s
 
 # languages_in() needs "C programming"; these are the other ways a step title teaches C.
 _BARE_C = re.compile(
@@ -104,11 +105,12 @@ def _messages(skill: str, request: dict) -> list[dict]:
         lines.append(f"Time available: {budget:g} hours in total. The step hours must add up to no more than that.")
     elif request.get("hours_per_week"):
         lines.append(f"Time available: {request['hours_per_week']} hours a week.")
+    # Only say what applies: with no language or background, these rules made the model return no steps.
+    stack = "Teach only programming languages the learner named. " if _named_languages(request) else ""
     return [
         {"role": "system", "content": (
-            f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. Teach only "
-            "programming languages the learner named, unless they named none. Leave out what the background "
-            "already covers. For each step give up to 2 reading links to official documentation, open "
+            f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. {stack}"
+            "For each step give up to 2 reading links to official documentation, open "
             "textbooks or open courseware that you are sure exist. Reply with JSON only: "
             '{"title": "...", "steps": [{"title": "...", "goal": "one line", "hours": 8, '
             '"key_points": ["3 to 6 short points"], "reading_links": [{"title": "...", "url": "https://..."}]}]}'
@@ -202,7 +204,7 @@ async def _video(title: str, skill: str, client, db, yt_key: str, lock) -> list[
     if cached is not None:
         return cached
     try:
-        found = await find_youtube(client, yt_key, query, language)
+        found = await asyncio.wait_for(find_youtube(client, yt_key, query, language), VIDEO_TIMEOUT_S)
     except Exception as e:  # noqa: BLE001 - quota or network; the message can hold the API key
         logger.warning("[Generated] YouTube lookup failed for '%s': %s", query, type(e).__name__)
         return []
