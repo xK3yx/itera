@@ -1,0 +1,34 @@
+# Placeholder with two entries until the full list is drafted and reviewed.
+# Degree levels and fields only, never universities or programmes.
+routes:
+  - id: law
+    tags: [law]
+    aliases: [lawyer, legal studies, criminal justice]
+    gated: true
+    summary: Practising law normally needs a law degree and a licence.
+    ladder:
+      - step: Bachelor's degree
+        detail: In law (LLB) in some countries, or in any field before a postgraduate law degree in others.
+      - step: Professional law degree
+        detail: Where law is studied after a first degree, such as the JD.
+      - step: Bar examination or vocational training
+    naming_notes:
+      - Law is an undergraduate LLB in the UK, Bangladesh and Malaysia, but a postgraduate JD in the US.
+    licence_note: Many countries require admission to a bar or law society. Check the rules where you'll work.
+    sources:
+      - title: "O*NET OnLine: Lawyers"
+        url: https://www.onetonline.org/link/summary/23-1011.00
+  - id: computer-science
+    tags: [computer science]
+    aliases: [computing, software engineering, software development]
+    gated: false
+    summary: No licence is needed, though many employers ask for a degree.
+    ladder:
+      - step: Diploma or associate degree
+      - step: Bachelor's degree
+        detail: Computer science or software engineering.
+      - step: Master's degree
+        detail: Optional, for specialisation.
+    sources:
+      - title: "O*NET OnLine: Software Developers"
+        url: https://www.onetonline.org/link/summary/15-1252.00

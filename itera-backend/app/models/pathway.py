@@ -29,6 +29,8 @@ class Pathway(Base):
     before_you_start = Column(JSONB, nullable=False, default=list)
     next_course = Column(JSONB, nullable=True)
     budget_note = Column(Text, nullable=True)
+    formal_route = Column(JSONB, nullable=True)  # shown before step 1 for degree- or licence-gated skills
+    formal_route_collapsed = Column(Boolean, nullable=False, default=False)
     review_enabled = Column(Boolean, nullable=False, default=True)
     source_pathway_id = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
