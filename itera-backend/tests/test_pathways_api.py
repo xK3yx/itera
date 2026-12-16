@@ -12,7 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from app.catalogue.sync import sync_catalogue
 from app.database import Base, get_db
 from app.main import app
-from app.models.pathway import PathwayStep
+from app.models.pathway import Pathway, PathwayStep
 from app.pathways import generated, service
 from tests.conftest import register
 
@@ -287,3 +287,11 @@ async def test_unknown_pathway_is_404(env):
 def test_httpx_does_not_log_request_urls():
     """Request URLs carry the YouTube API key."""
     assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+
+
+async def test_what_the_learner_knows_is_saved_as_background(env):
+    pid = await _built(env, "python, I know Excel")
+    async with env.factory() as db:
+        saved = await db.get(Pathway, pid)
+    assert saved.kind == "anchored" and saved.skill == "python"
+    assert saved.request["text"] == "python" and saved.request["background"] == "I know Excel"

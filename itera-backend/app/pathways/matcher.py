@@ -26,6 +26,44 @@ _FILLER = {
 }
 _NEGATIONS = {"no", "not", "never", "without"}
 
+# "I know X" says what the learner brings, not what they want. "I have to ..." is a want.
+_KNOWS = re.compile(
+    r"^(?:(?:and|but|so|because|though|although)\s+)?"
+    r"(?:i\s+already|i\s+know|i(?:'ve|\s+have)\s+done|i\s+have(?!\s+to\b))\b",
+    re.IGNORECASE,
+)
+_WANTS = re.compile(r"\b(?:want|learn|teach|become|need|would like|help me|study)\b", re.IGNORECASE)
+_SENTENCE_END = re.compile(r"[!?;\n]+|\.(?=\s|$)")
+_CLAUSE_END = re.compile(
+    r",|\s+(?:but|because|so|though|although)\s+(?=i\b)|\s+and\s+(?=(?:i\b|now\b|want\b|need\b|would like\b))",
+    re.IGNORECASE,
+)
+
+
+def split_background(text: str, background: str | None) -> tuple[str, str | None]:
+    """(request, background), with "I know X" clauses moved out of the request.
+
+    A sentence that only says what the learner knows moves whole, lists and all. If nothing would
+    be left to match, the request stays as written.
+    """
+    keep, moved = [], []
+    for sentence in filter(None, (s.strip() for s in _SENTENCE_END.split(text))):
+        curly_free = sentence.replace("’", "'")
+        if _KNOWS.match(curly_free) and not _WANTS.search(curly_free):
+            moved.append(sentence)
+            continue
+        clauses = [c.strip() for c in _CLAUSE_END.split(sentence) if c.strip()]
+        known = [c for c in clauses if _KNOWS.match(c.replace("’", "'"))]
+        moved += known
+        if known:
+            clauses = [c for c in clauses if c not in known]
+            sentence = ", ".join(clauses)
+        if sentence:
+            keep.append(sentence)
+    if not moved or not keep:
+        return text, background
+    return ". ".join(keep), "; ".join(filter(None, [background, *moved]))
+
 
 @dataclass
 class MatchResult:

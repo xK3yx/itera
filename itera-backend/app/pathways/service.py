@@ -16,7 +16,7 @@ from app.pathways.anchored import build_anchored, place_books
 from app.pathways.books import find_books, reading_cache_key
 from app.pathways.drafts import PathwayDraft, StepDraft
 from app.pathways.generated import OutlineError, build_generated
-from app.pathways.matcher import llm_choose_course, match_course, normalise_skill
+from app.pathways.matcher import llm_choose_course, match_course, normalise_skill, split_background
 from app.pathways.stream import broadcaster
 from app.schemas.pathways import PathwayRequest
 
@@ -62,6 +62,8 @@ async def load_courses(db: AsyncSession) -> list[Course]:
 
 async def create_pathway(db: AsyncSession, request: PathwayRequest, owner_id) -> Pathway:
     """Save a "building" pathway and start the build. Raises NoGeneratorError before saving."""
+    text, background = split_background(request.text, request.background)
+    request = request.model_copy(update={"text": text, "background": background})
     match = await match_course(request.text, request.background, await load_courses(db), None)
     if match.course_id is None and not await llm_available():
         raise NoGeneratorError(request.text)

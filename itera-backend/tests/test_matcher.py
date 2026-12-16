@@ -1,5 +1,7 @@
 import pytest
 
+from app.catalogue.schema import load_catalogue
+from app.catalogue.sync import CATALOGUE_PATH
 from app.models.catalogue import Course
 from app.pathways import matcher
 from app.pathways.matcher import llm_choose_course, match_course, normalise_skill, prerequisite_met
@@ -142,3 +144,40 @@ async def test_llm_choose_course_failure_is_none(monkeypatch):
 
     monkeypatch.setattr(matcher, "tracked_llm_call_with_json_retry", boom)
     assert await llm_choose_course("python", [CS50P]) is None
+
+
+@pytest.mark.parametrize("text, request_text, moved", [
+    ("machine learning, I know Python", "machine learning", "I know Python"),
+    ("I've done CS50x, teach me web development", "teach me web development", "I've done CS50x"),
+    ("I’ve done CS50x. Web development", "Web development", "I’ve done CS50x"),
+    ("I already know Python and want to learn machine learning", "want to learn machine learning",
+     "I already know Python"),
+    ("web development but I have used HTML", "web development", "I have used HTML"),
+    ("Python, I have never programmed", "Python", "I have never programmed"),
+    ("data analysis, I have a statistics degree", "data analysis", "I have a statistics degree"),
+    ("I know Python, SQL and Excel. I want to become a data analyst", "I want to become a data analyst",
+     "I know Python, SQL and Excel"),
+    ("Node.js, I know JavaScript", "Node.js", "I know JavaScript"),
+    ("I have to pass a calculus exam", "I have to pass a calculus exam", None),
+    ("I want to know how engines work", "I want to know how engines work", None),
+    ("I know Python", "I know Python", None),  # nothing would be left to match
+])
+def test_what_the_learner_already_knows_is_background(text, request_text, moved):
+    assert matcher.split_background(text, None) == (request_text, moved)
+
+
+def test_moved_clauses_add_to_the_given_background():
+    assert matcher.split_background("calculus, I know algebra", "I am 30") == ("calculus", "I am 30; I know algebra")
+    assert matcher.split_background("calculus", "I am 30") == ("calculus", "I am 30")
+
+
+@pytest.mark.asyncio
+async def test_knowing_python_anchors_machine_learning_to_cs50ai():
+    """The committed catalogue: the clause used to stop the tag from matching."""
+    courses = [Course(id=c.id, title=c.title, level=c.level, priority=c.priority, tags=c.tags,
+                      aliases=c.aliases, prerequisites=c.prerequisites)
+               for c in load_catalogue(CATALOGUE_PATH).courses]
+    text, background = matcher.split_background("machine learning, I know Python", None)
+    result = await match_course(text, background, courses, None)
+    assert result.course_id == "cs50ai" and "Python" in background
+    assert prerequisite_met(next(c for c in courses if c.id == "cs50p"), background)
