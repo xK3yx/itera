@@ -1,8 +1,7 @@
 """Small API benchmark: python scripts/bench.py --base http://localhost:8000
 
-Registers a throwaway user, then prints p50/p95 over several runs for login,
-roadmap list and a progress log. The progress log needs a roadmap, which needs
-an LLM key; without one that row is skipped.
+Registers a throwaway user, then prints p50/p95 for login, anchored pathway builds
+and reading a pathway, and one generated build (skipped without an LLM).
 """
 import argparse
 import statistics
@@ -26,16 +25,21 @@ def time_calls(fn, runs: int) -> list[float]:
     return out
 
 
-def find_topics(node, out):
-    if isinstance(node, dict):
-        if "topic_id" in node and node.get("title"):
-            out.append((node["topic_id"], node["title"]))
-        for v in node.values():
-            find_topics(v, out)
-    elif isinstance(node, list):
-        for v in node:
-            find_topics(v, out)
-    return out
+def build(c: httpx.Client, text: str) -> tuple[str, float, float]:
+    """(pathway id, ms to the first step, ms to done), as a learner watching the stream sees it."""
+    start = time.perf_counter()
+    res = c.post("/api/pathways/", json={"text": text})
+    res.raise_for_status()
+    pid, first = res.json()["id"], None
+    with c.stream("GET", f"/api/pathways/{pid}/stream") as stream:
+        for line in stream.iter_lines():
+            if line.startswith("event: failed"):
+                raise RuntimeError(f"the pathway for {text!r} failed to build")
+            if line.startswith("event: step"):
+                first = first or (time.perf_counter() - start) * 1000
+            if line.startswith("event: done"):
+                break
+    return pid, first or 0.0, (time.perf_counter() - start) * 1000
 
 
 def main() -> None:
@@ -54,35 +58,27 @@ def main() -> None:
     rows = []
     t = time_calls(lambda i: c.post("/api/v1/auth/login", json={"email": email, "password": pw}).raise_for_status(), args.runs)
     rows.append(("POST /api/v1/auth/login", t, ""))
-    t = time_calls(lambda i: c.get("/api/v3/roadmaps/", headers=auth).raise_for_status(), args.runs)
-    rows.append(("GET  /api/v3/roadmaps/", t, ""))
 
-    gen = c.post("/api/v3/roadmaps/generate", headers=auth,
-                 json={"target_role": "Data Analyst", "learning_goal": "Become a data analyst in 6 months"})
-    if gen.status_code == 201:
-        rm = gen.json()["data"]
-        topics = find_topics(rm.get("roadmap_data", rm), [])
-        c.post(f"/api/v3/roadmaps/{rm['id']}/enroll", headers=auth).raise_for_status()
-        outcomes = []
+    builds = [build(c, "Python") for _ in range(args.runs)]
+    rows.append(("anchored pathway, first step", [first for _, first, _ in builds], "no LLM"))
+    rows.append(("anchored pathway, done", [done for _, _, done in builds], "first run fills the link cache"))
+    pid = builds[-1][0]
+    t = time_calls(lambda i: c.get(f"/api/pathways/{pid}").raise_for_status(), args.runs)
+    rows.append(("GET  /api/pathways/{id}", t, ""))
 
-        def log(i):
-            tid, title = topics[i % len(topics)]
-            res = c.post(f"/api/v3/roadmaps/{rm['id']}/topics/{tid}/log", headers=auth,
-                         json={"log_text": f"Today I studied {title} and practised the main ideas with small exercises."})
-            res.raise_for_status()
-            outcomes.append("accepted" if res.json().get("accepted") else "rejected")
+    try:
+        _, first, done = build(c, "watercolour painting")
+        rows.append(("generated pathway, first step", [first], "one run, real model"))
+        rows.append(("generated pathway, done", [done], "one run"))
+    except (httpx.HTTPStatusError, RuntimeError) as e:
+        rows.append(("generated pathway", [], f"skipped: {type(e).__name__} (no LLM configured?)"))
 
-        t = time_calls(log, args.runs)
-        rows.append(("POST progress log", t, f"{outcomes.count('accepted')}/{len(outcomes)} accepted"))
-    else:
-        rows.append(("POST progress log", [], f"skipped: roadmap generation returned {gen.status_code} (no LLM configured?)"))
-
-    print(f"{'endpoint':28} {'p50 ms':>8} {'p95 ms':>8}  note")
+    print(f"{'endpoint':30} {'p50 ms':>8} {'p95 ms':>8}  note")
     for name, vals, note in rows:
         if vals:
-            print(f"{name:28} {statistics.median(vals):8.0f} {p(vals, 0.95):8.0f}  {note}")
+            print(f"{name:30} {statistics.median(vals):8.0f} {p(vals, 0.95):8.0f}  {note}")
         else:
-            print(f"{name:28} {'-':>8} {'-':>8}  {note}")
+            print(f"{name:30} {'-':>8} {'-':>8}  {note}")
     print(f"\nThrowaway user left in the database: {email} (there is no admin delete-user endpoint).")
 
 
