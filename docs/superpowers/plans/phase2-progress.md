@@ -1,6 +1,6 @@
 # Phase 2 progress
 
-Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16, after part C. No PR yet.
+Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16, part D before Task 11. No PR yet.
 
 ## Done
 
@@ -19,17 +19,30 @@ Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16
 | Fix: empty outlines, slow first step | `dd6d041` | 233 |
 | Wikipedia reading links instead of model URLs | `6b6c1e0`, `173b416` | 246 |
 | 10 Catalogue, practice map, formal routes, check CLI | `beb3f5f` | 252 |
+| Owner change: electrical and mechanical licensed "sometimes" | `a090736` | 255 |
+| Fix: contact in Wikipedia's User-Agent (`WIKIPEDIA_CONTACT`) | `a5aa832` | 258 |
+| Fix: shorter article names accepted, works and people rejected | `3ef63ba` | 275 |
+| Fix: "I know X" clauses move to background before matching | `ab96397` | 290 |
 
-**Stopped at Task 10's owner STOP:** the owner reviews `docs/catalogue-review.md`. Then Task 11 (eval, owner
-STOP, PR). The final whole-branch review has not run; it belongs before the PR.
+The catalogue is approved. **Stopped before Task 11** as the owner asked: YouTube's quota resets at 14:00
+Asia/Dhaka, and they say "go" after that. Then: Task 11 with R1 and R2, one whole-branch review (Sonnet, one fix
+round at most), stop at Task 11's owner STOP. No PR until they say so.
 
-## Waiting on the owner
+## Live re-check after the fixes (2026-12-16, morning, empty cache)
 
-1. Approve the catalogue, or ask for changes.
-2. **Contact for Wikipedia's User-Agent.** Wikimedia allows 10 requests a minute without a URL or email, 200
-   with one. Nothing personal is sent today. Options: the repo URL (it contains the GitHub name), a setting in
-   `.env` that each self-hoster fills, or leave it. Whichever is chosen, a 429's `Retry-After` should be honoured
-   too (not done).
+| Request | Kind | Steps with a link | First step | Done |
+|---|---|---|---|---|
+| watercolour painting | generated | 6 of 8 (was 2 of 10) | 7.8 s | 16.1 s |
+| law | generated | 10 of 10 (was 5 of 8) | 6.5 s | 18.8 s |
+| machine learning, I know Python | anchored, cs50ai | 7 of 7 | 0.1 s | 0.1 s |
+
+No Wikipedia rate limiting. Most YouTube lookups still failed (quota).
+
+## Seen, not changed
+
+- "I have an exam on calculus next week, help me" moves the subject into the background and matches "help me".
+  It follows the "I have X" rule literally. For the whole-branch review.
+- The subset rule accepts a single general word ("Law" for "Tort law") if Wikipedia ranks it first; not seen live.
 
 ## Reading links (part C)
 
@@ -45,13 +58,6 @@ a time, kept if the top hit fuzzy-matches the title or the step, cached 7 days a
 
 No videos in any of these: the YouTube quota was used up. The match rule also rejects right articles with shorter
 names ("Tort" for "Tort law", "Contract" for "Contract law"); loosening it needs the owner's approval.
-
-## Seen for Task 11
-
-- "machine learning, I know Python" was **generated**, not anchored to CS50 AI. The eval expects catalogue
-  requests to be anchored.
-- Real catalogue on a fresh database: 13 courses loaded, anchored builds 0.03 to 1.74 s (the first one, right
-  after start, was the slowest).
 
 ## Owner decisions
 
