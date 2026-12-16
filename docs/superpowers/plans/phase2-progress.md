@@ -1,6 +1,6 @@
 # Phase 2 progress
 
-Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16, after part B. No PR yet.
+Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16, after part C. No PR yet.
 
 ## Done
 
@@ -17,9 +17,41 @@ Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16
 | 8 Service, API, SSE, claim, track | `7b41468` | 213 |
 | 9 Daily job | `2a96d02` | 229 |
 | Fix: empty outlines, slow first step | `dd6d041` | 233 |
+| Wikipedia reading links instead of model URLs | `6b6c1e0`, `173b416` | 246 |
+| 10 Catalogue, practice map, formal routes, check CLI | `beb3f5f` | 252 |
 
-Next: Task 10 (catalogue draft, **owner STOP**), then Task 11 (eval, **owner STOP**, PR). The final
-whole-branch review has not run; it belongs before the PR.
+**Stopped at Task 10's owner STOP:** the owner reviews `docs/catalogue-review.md`. Then Task 11 (eval, owner
+STOP, PR). The final whole-branch review has not run; it belongs before the PR.
+
+## Waiting on the owner
+
+1. Approve the catalogue, or ask for changes.
+2. **Contact for Wikipedia's User-Agent.** Wikimedia allows 10 requests a minute without a URL or email, 200
+   with one. Nothing personal is sent today. Options: the repo URL (it contains the GitHub name), a setting in
+   `.env` that each self-hoster fills, or leave it. Whichever is chosen, a 429's `Retry-After` should be honoured
+   too (not done).
+
+## Reading links (part C)
+
+The model now suggests up to 2 article titles per step, never URLs. They are searched on English Wikipedia, one at
+a time, kept if the top hit fuzzy-matches the title or the step, cached 7 days and verified like any link.
+
+| Live build, empty cache | Steps with a link | First step | Note |
+|---|---|---|---|
+| watercolour, parallel searches | 5 of 10 | 5.3 s | included the band "Wet Wet Wet" |
+| law, parallel searches | 4 of 10 | 4.4 s | |
+| watercolour, one at a time | 2 of 10 | 5.1 s | searches rate limited (429) |
+| law, one at a time | 5 of 8 | 6.3 s | rate limited |
+
+No videos in any of these: the YouTube quota was used up. The match rule also rejects right articles with shorter
+names ("Tort" for "Tort law", "Contract" for "Contract law"); loosening it needs the owner's approval.
+
+## Seen for Task 11
+
+- "machine learning, I know Python" was **generated**, not anchored to CS50 AI. The eval expects catalogue
+  requests to be anchored.
+- Real catalogue on a fresh database: 13 courses loaded, anchored builds 0.03 to 1.74 s (the first one, right
+  after start, was the slowest).
 
 ## Owner decisions
 
@@ -84,11 +116,9 @@ the logs, the owner's Docker volume untouched.
 
 ## Deferred
 
-- The catalogue, practice map and formal routes are placeholders until Task 10. The committed placeholder has no
-  readings or problem sets.
 - With the full catalogue, the very first start may verify links inline and miss 2 s until the warm-up finishes.
   Task 11 should time it.
 - Anonymous `POST /api/pathways` has no rate limit, and each generated build spends model and YouTube quota.
-- Reading links are limited to public https host names; redirects and DNS answers are not checked.
+- Catalogue and formal-route links are fetched at startup; Khan Academy's four can't be told from missing pages.
 - The match and book-proposal calls are not written to `llm_call_logs`.
 - README and the frontend still describe and call the removed roadmap endpoints (allowed on `rebuild`).
