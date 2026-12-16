@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.models.catalogue import Course, CourseUnit
-from app.pathways import books, generated
+from app.pathways import books, generated, wikipedia
 from app.pathways.generated import OutlineError, build_generated, fill_step, outline
 
 pytestmark = pytest.mark.asyncio
@@ -193,6 +193,48 @@ async def test_a_disambiguation_suffix_does_not_block_a_match(db_session):
 async def test_a_search_result_about_something_else_is_rejected(db_session):
     step = _step("Washes and gradients", titles=["Wet-on-wet technique"])
     draft = await _fill(db_session, step, _wiki({"Wet-on-wet technique": "Waterloo Bridge"}))
+    assert draft.resources == []
+
+
+async def test_a_title_that_only_repeats_a_word_is_rejected(db_session):
+    step = _step("Washes and gradients", titles=["Wet on wet"])  # the live run got the band "Wet Wet Wet"
+    draft = await _fill(db_session, step, _wiki({"Wet on wet": "Wet Wet Wet"}))
+    assert draft.resources == []
+
+
+async def test_wikipedia_is_asked_one_thing_at_a_time(db_session, llm):
+    reply = _outline()
+    for step in reply["steps"]:
+        step["reading_titles"] = [step["title"], f"More {step['title']}"]
+    llm(reply)
+    running, most = 0, 0
+
+    async def handler(request):
+        nonlocal running, most
+        if request.url.path != "/w/api.php":
+            return httpx.Response(200)
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.2)
+        running -= 1
+        return httpx.Response(200, json={"query": {"search": []}})
+
+    async def on_step(position, step):
+        pass
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await build_generated("art", {"text": "art"}, [], {}, client, db_session, None, on_step, platforms=[])
+    assert most == 1  # Wikipedia answers 429 to parallel anonymous requests
+
+
+async def test_a_hanging_wikipedia_holds_a_step_only_for_the_timeout(db_session, monkeypatch):
+    async def handler(request):
+        await asyncio.sleep(5)
+        return httpx.Response(200)
+
+    monkeypatch.setattr(wikipedia, "TIMEOUT_S", 0.05)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    draft = await asyncio.wait_for(_fill(db_session, _step("Washes", titles=["A", "B"]), client), 2)
     assert draft.resources == []
 
 

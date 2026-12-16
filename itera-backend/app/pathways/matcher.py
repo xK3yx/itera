@@ -41,7 +41,7 @@ def normalise_skill(text: str) -> str:
     return " ".join(word.strip(".'-") for word in text.split()).strip()
 
 
-def _words(phrase: str) -> list[str]:
+def content_words(phrase: str) -> list[str]:
     words = phrase.split()
     return [w for w in words if w not in _FILLER] or words
 
@@ -58,7 +58,7 @@ def close_match(skill: str, name: str) -> bool:
     """
     if not skill or not name or fuzz.token_set_ratio(skill, name) < FUZZY_THRESHOLD:
         return False
-    a, b = _words(skill), _words(name)
+    a, b = content_words(skill), content_words(name)
     return _covered(a, b) >= COVERAGE and _covered(b, a) >= COVERAGE
 
 
