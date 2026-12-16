@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -309,3 +309,72 @@ async def test_the_model_can_fall_back_to_the_full_text(env, monkeypatch):
     assert saved.kind == "anchored" and saved.status == "ready"
     assert saved.skill == "something fun i know python"
     assert saved.request["text"] == "something fun, I know python"
+
+
+async def test_no_connection_is_held_while_the_outline_is_written(env, monkeypatch):
+    """The outline call can wait on rate limits for a long time; the pool is small."""
+    out, held = 0, []
+
+    def took(*_):
+        nonlocal out
+        out += 1
+
+    def gave_back(*_):
+        nonlocal out
+        out -= 1
+
+    pool = env.factory.kw["bind"].sync_engine
+    event.listen(pool, "checkout", took)
+    event.listen(pool, "checkin", gave_back)
+    outline = generated.tracked_llm_call_with_json_retry
+
+    async def watch(messages, **kwargs):
+        held.append(out)
+        return await outline(messages, **kwargs)
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", watch)
+    await _built(env, "watercolour")
+    assert held == [0]
+
+
+async def test_only_a_few_generated_pathways_build_at_once(env, monkeypatch):
+    running, most = 0, 0
+    outline = generated.tracked_llm_call_with_json_retry
+
+    async def slow(messages, **kwargs):
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.2)
+        running -= 1
+        return await outline(messages, **kwargs)
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", slow)
+    for n in range(service.GENERATING_AT_ONCE + 3):
+        await _create(env, f"watercolour {n}")
+    anchored = await _create(env, "python")
+    await asyncio.sleep(0.1)
+    assert (await env.client.get(f"/api/pathways/{anchored}")).json()["status"] == "ready"  # never queued
+    await _finish()
+    assert most == service.GENERATING_AT_ONCE
+
+
+async def test_a_failure_is_recorded_even_if_the_database_hiccups(env, monkeypatch):
+    async def broken(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    calls = 0
+
+    def factory():
+        nonlocal calls
+        calls += 1
+        if calls == 2:  # the first attempt to record the failure
+            raise OSError("connection refused")
+        return env.factory()
+
+    monkeypatch.setattr(service, "_run", broken)
+    monkeypatch.setattr(service, "session_factory", factory)
+    monkeypatch.setattr(service, "FAIL_RETRY_S", 0)
+    pid = await _built(env)
+    saved = (await env.client.get(f"/api/pathways/{pid}")).json()
+    assert saved["status"] == "failed" and saved["error"] == service.FAILED_MESSAGE

@@ -67,3 +67,14 @@ def test_engineering_licences_as_the_owner_decided(skill, gated):
     """Only civil always needs one; the others only to sign off public work. Those still start open."""
     fields = formal_route_fields(skill, committed_routes())
     assert fields["formal_route"]["gated"] == gated and fields["formal_route_collapsed"] is False
+
+
+@pytest.mark.parametrize("text, route", [
+    ("I want to become a doctor", "medicine"), ("how to become a nurse", "nursing"),
+    ("I want to be an architect", "architecture"), ("I want to become an electrician", "electrician"),
+    ("become a lawyer", "law"), ("train as a plumber", "plumbing"), ("work as an accountant", "accounting"),
+    ("I want to be a better cook", None),
+])
+def test_wanting_to_become_one_finds_the_route(text, route):
+    found = match_formal_route(text, committed_routes())
+    assert (found.id if found else None) == route

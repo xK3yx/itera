@@ -2,6 +2,7 @@
 import asyncio
 import logging
 from dataclasses import asdict
+from weakref import WeakKeyDictionary
 
 import httpx
 from sqlalchemy import delete, select, update
@@ -25,6 +26,10 @@ logger = logging.getLogger(__name__)
 session_factory = AsyncSessionLocal
 tasks: set[asyncio.Task] = set()  # asyncio keeps only weak references to running tasks
 HEARTBEAT_S = 15.0
+# Generated builds call the LLM and YouTube; the rest wait their turn. Anchored builds never wait.
+GENERATING_AT_ONCE = 3
+FAIL_RETRY_S = 2.0
+_generating: WeakKeyDictionary = WeakKeyDictionary()  # one semaphore per event loop
 USER_AGENT = "Itera (learning pathway link checker)"
 FAILED_MESSAGE = "Something went wrong while building this pathway. Try again."
 INTERRUPTED_MESSAGE = "Itera restarted while building this pathway. Create it again."
@@ -130,6 +135,7 @@ async def _run(db: AsyncSession, client: httpx.AsyncClient, pid: str) -> None:
     pathway = await db.get(Pathway, pid)
     request = pathway.request
     courses = await load_courses(db)
+    await db.commit()  # hand the connection back: the LLM calls below can take minutes
     by_id = {c.id: c for c in courses}
     choose = llm_choose_course if await llm_available() else None
     # Matched again with the model; what it settles on is what the pathway is built from.
@@ -161,10 +167,12 @@ async def _run(db: AsyncSession, client: httpx.AsyncClient, pid: str) -> None:
             await db.commit()
             broadcaster.publish(pid, {"type": "step", "step": step_payload(row)})
 
-        draft = await build_generated(
-            pathway.skill, request, courses, {c.id: c.units for c in courses}, client, db,
-            get_settings().youtube_api_key or None, on_step,
-        )
+        turns = _generating.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(GENERATING_AT_ONCE))
+        async with turns:
+            draft = await build_generated(
+                pathway.skill, request, courses, {c.id: c.units for c in courses}, client, db,
+                get_settings().youtube_api_key or None, on_step,
+            )
         db.add_all(_book_rows(pid, draft.books))
         _finish_fields(pathway, draft)
         await db.commit()
@@ -192,12 +200,18 @@ async def _add_late_books(db, client, pid: str, course: Course, rows: list[Pathw
 
 
 async def _fail(pid: str, message: str) -> None:
-    """Never leave half a pathway behind."""
-    async with session_factory() as db:
-        await db.execute(delete(PathwayStep).where(PathwayStep.pathway_id == pid))
-        await db.execute(delete(PathwayBook).where(PathwayBook.pathway_id == pid))
-        await db.execute(update(Pathway).where(Pathway.id == pid).values(status="failed", error=message))
-        await db.commit()
+    """Never leave half a pathway behind, or one stuck "building"."""
+    for attempt in (1, 2, 3):
+        try:
+            async with session_factory() as db:
+                await db.execute(delete(PathwayStep).where(PathwayStep.pathway_id == pid))
+                await db.execute(delete(PathwayBook).where(PathwayBook.pathway_id == pid))
+                await db.execute(update(Pathway).where(Pathway.id == pid).values(status="failed", error=message))
+                await db.commit()
+            break
+        except Exception:  # noqa: BLE001 - startup fails whatever is still "building"
+            logger.exception("[Pathway] could not record that %s failed (attempt %d)", pid, attempt)
+            await asyncio.sleep(FAIL_RETRY_S)
     broadcaster.publish(pid, {"type": "failed", "error": message})
 
 

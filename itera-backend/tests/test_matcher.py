@@ -228,3 +228,24 @@ async def test_the_full_text_is_matched_when_the_rest_matches_nothing():
 async def test_a_match_on_the_rest_is_used_without_the_full_text():
     result, text, background = await matcher.match_request("machine learning, I know Python", None, _committed(), None)
     assert (result.course_id, text, background) == ("cs50ai", "machine learning", "I know Python")
+
+
+@pytest.mark.parametrize("background", [
+    "I don't know Python", "I dont know python", "I know nothing about Python", "zero Python experience",
+    "I haven't learned any Python yet", "I can't code in python", "I cannot write python",
+])
+def test_saying_you_do_not_know_it_is_not_knowing_it(background):
+    assert not prerequisite_met(CS50P, background)
+
+
+@pytest.mark.parametrize("text, request_text, moved", [
+    ("I have done HTML, CSS and want web development", "want web development", "I have done HTML; CSS"),
+    ("I know Python, Django and SQL, I want to learn cybersecurity", "I want to learn cybersecurity",
+     "I know Python; Django and SQL"),
+    ("I know algebra, I have an exam on calculus next week, help me",
+     "I have an exam on calculus next week, help me", "I know algebra"),
+    ("I know Python, a course on how engines work, I want that", "a course on how engines work, I want that",
+     "I know Python"),
+])
+def test_a_list_after_i_know_moves_with_it(text, request_text, moved):
+    assert matcher.split_background(text, None) == (request_text, moved)

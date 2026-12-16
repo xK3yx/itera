@@ -1,4 +1,5 @@
 """Skills that need a degree, apprenticeship or licence: the real route, shown before step 1."""
+import re
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -64,9 +65,13 @@ def committed_routes() -> tuple[FormalRoute, ...]:
     return tuple(load_formal_routes())
 
 
+# "become a doctor" names the occupation "doctor".
+_AMBITION = re.compile(r"^(?:to )?(?:become|be|train(?: to be)?(?: as)?|work(?: as)?|qualify(?: as)?) (?:(?:a|an) )?")
+
+
 def match_formal_route(skill: str, routes) -> FormalRoute | None:
     """Exact tag, then alias, then fuzzy. No LLM."""
-    skill = normalise_skill(skill)
+    skill = _AMBITION.sub("", normalise_skill(skill))
     stages = (
         lambda r: skill in [normalise_skill(t) for t in r.tags],
         lambda r: skill in [normalise_skill(a) for a in r.aliases],

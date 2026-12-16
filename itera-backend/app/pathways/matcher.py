@@ -24,7 +24,10 @@ _FILLER = {
     "a", "an", "and", "the", "to", "of", "for", "in", "on", "with", "using", "my", "programming",
     "language", "basics", "basic", "introduction", "intro", "course", "fundamentals", "beginners", "learn",
 }
-_NEGATIONS = {"no", "not", "never", "without"}
+_NEGATIONS = {
+    "no", "not", "never", "without", "nothing", "zero", "don't", "dont", "haven't", "havent",
+    "can't", "cant", "cannot",
+}
 
 # "I know X" says what the learner brings, not what they want. A bare "I have ..." can be either
 # ("I have an exam on calculus"), so only clauses that state knowledge count.
@@ -33,6 +36,7 @@ _KNOWS = re.compile(
     r"(?:i\s+know|i\s+already\s+(?:know|did)|i(?:'ve|\s+have)\s+(?:done|learned|used)|i\s+have\s+experience\s+with)\b",
     re.IGNORECASE,
 )
+LIST_ITEM_WORDS = 4
 _WANTS = re.compile(r"\b(?:want|learn|teach|become|need|would like|help me|study)\b", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"[!?;\n]+|\.(?=\s|$)")
 _CLAUSE_END = re.compile(
@@ -54,7 +58,16 @@ def split_background(text: str, background: str | None) -> tuple[str, str | None
             moved.append(sentence)
             continue
         clauses = [c.strip() for c in _CLAUSE_END.split(sentence) if c.strip()]
-        known = [c for c in clauses if _KNOWS.match(c.replace("’", "'"))]
+        known, listing = [], False
+        for clause in clauses:
+            plain = clause.replace("’", "'")
+            # "I know Python, Django and SQL": short fragments after a knowledge clause belong to it.
+            listing = bool(_KNOWS.match(plain)) or (
+                listing and len(plain.split()) <= LIST_ITEM_WORDS
+                and not _WANTS.search(plain) and not re.match(r"i\b", plain, re.IGNORECASE)
+            )
+            if listing:
+                known.append(clause)
         moved += known
         if known:
             clauses = [c for c in clauses if c not in known]
