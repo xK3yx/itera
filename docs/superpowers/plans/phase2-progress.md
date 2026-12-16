@@ -21,10 +21,10 @@ Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16
 Next: Task 10 (catalogue draft, **owner STOP**), then Task 11 (eval, **owner STOP**, PR). The final
 whole-branch review has not run; it belongs before the PR.
 
-## Owner to confirm
+## Owner decisions
 
-- **Q2 when no language is named.** It applies only when the request, goal or background names a programming
-  language. Read literally, the plan would strip Python and SQL steps from R2's "data analyst" and fail the build.
+- **Language rule (Q2), approved 2026-12-16:** it applies only when the request, goal or background names a
+  programming language. Applied always, it would strip Python and SQL steps from R2's "data analyst".
 
 ## End-to-end run (part B)
 
