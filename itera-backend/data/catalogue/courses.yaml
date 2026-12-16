@@ -1,0 +1,42 @@
+# Placeholder with two courses until the full catalogue is drafted and reviewed.
+courses:
+  - id: cs50p
+    title: CS50's Introduction to Programming with Python
+    institution: Harvard University
+    url: https://cs50.harvard.edu/python/
+    cost_note: free to audit
+    level: beginner
+    priority: 1
+    tags: [python, programming]
+    aliases: [py, python programming]
+    units:
+      - title: Functions, Variables
+        url: https://cs50.harvard.edu/python/weeks/0/
+        hours: 8
+        key_points: [Call functions, Store values in variables, Define your own functions]
+      - title: Conditionals
+        url: https://cs50.harvard.edu/python/weeks/1/
+        hours: 8
+        key_points: [Branch with if and else, Compare values, Combine conditions]
+      - title: Loops
+        url: https://cs50.harvard.edu/python/weeks/2/
+        hours: 8
+        key_points: [Repeat with while, Iterate with for, Use lists and dictionaries]
+  - id: cs50x
+    title: CS50x Introduction to Computer Science
+    institution: Harvard University
+    url: https://cs50.harvard.edu/x/
+    cost_note: free to audit
+    level: beginner
+    priority: 2
+    tags: [computer science, programming]
+    aliases: [cs50]
+    units:
+      - title: Scratch
+        url: https://cs50.harvard.edu/x/weeks/0/
+        hours: 10
+        key_points: [Sequence instructions, Use loops, Use conditions]
+      - title: C
+        url: https://cs50.harvard.edu/x/weeks/1/
+        hours: 12
+        key_points: [Compile a program, Use types, Read input]

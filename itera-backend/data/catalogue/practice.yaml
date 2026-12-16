@@ -1,0 +1,10 @@
+# Placeholder until the full map is drafted and reviewed.
+platforms:
+  - id: exercism-python
+    name: Exercism Python track
+    url: https://exercism.org/tracks/python
+    tags: [python, programming]
+  - id: project-euler
+    name: Project Euler
+    url: https://projecteuler.net/archives
+    tags: [maths, programming]

@@ -40,6 +40,7 @@ def test_main_order(monkeypatch):
     order = []
     monkeypatch.setattr(bootstrap, "_wait", lambda: order.append("wait"))
     monkeypatch.setattr(bootstrap, "run_migrations", lambda: order.append("migrate"))
+    monkeypatch.setattr(bootstrap, "_sync", lambda: order.append("sync"))
     monkeypatch.setattr(bootstrap, "_serve", lambda: order.append("serve"))
     bootstrap.main()
-    assert order == ["wait", "migrate", "serve"]
+    assert order == ["wait", "migrate", "sync", "serve"]
