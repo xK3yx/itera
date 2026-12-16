@@ -6,10 +6,10 @@ from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import select
-from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.link_check import LinkCheck
+from app.pathways.upsert import upsert
 
 logger = logging.getLogger(__name__)
 
@@ -51,16 +51,6 @@ async def _fetch(url: str, client: httpx.AsyncClient) -> tuple[bool, int | None]
         return False, None
 
 
-async def _store(db: AsyncSession, rows: list[dict]) -> None:
-    """Insert or update in one statement: two builds may check the same URL at once."""
-    dialect = sqlite if db.get_bind().dialect.name == "sqlite" else postgresql
-    insert = dialect.insert(LinkCheck).values(rows)
-    await db.execute(insert.on_conflict_do_update(
-        index_elements=[LinkCheck.url],
-        set_={name: insert.excluded[name] for name in ("ok", "status", "checked_at")},
-    ))
-
-
 async def verify_many(urls, client: httpx.AsyncClient, db: AsyncSession, concurrency: int = 8,
                       *, max_age: timedelta = MAX_AGE) -> dict[str, bool]:
     """{url: ok}. The database is only used before and after the concurrent requests."""
@@ -85,7 +75,7 @@ async def verify_many(urls, client: httpx.AsyncClient, db: AsyncSession, concurr
         for url, (ok, status) in zip(stale, await asyncio.gather(*map(check, stale))):
             result[url] = ok
             rows.append({"url": url, "ok": ok, "status": status, "checked_at": now})
-        await _store(db, rows)
+        await upsert(db, LinkCheck, rows, "url")
     return {url: result[url] for url in urls}
 
 
