@@ -1,6 +1,6 @@
 # Phase 2 progress
 
-Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16, part D before Task 11. No PR yet.
+Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16, after Task 11 and the whole-branch review. No PR yet.
 
 ## Done
 
@@ -24,10 +24,31 @@ Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16
 | Fix: shorter article names accepted, works and people rejected | `3ef63ba` | 275 |
 | Fix: "I know X" clauses move to background before matching | `ab96397` | 290 |
 | Fix: only knowledge clauses move; full text matched if the rest matches nothing | `5344b7f` | 302 |
+| 11 Pathway eval and bench | `d3bff54` | 326 |
+| Fix: whole-branch review findings (one round) | `aa4cadd` | 348 |
 
-The catalogue is approved. **Stopped before Task 11** as the owner asked: YouTube's quota resets at 14:00
-Asia/Dhaka, and they say "go" after that. Then: Task 11 with R1 and R2, one whole-branch review (Sonnet, one fix
-round at most), stop at Task 11's owner STOP. No PR until they say so.
+**Stopped at Task 11's owner STOP.** The owner reads `docs/pathway-eval.md` and says go or no-go. On go: PR
+`phase2/pathway-engine` → `rebuild`, titled `feat: anchored-hybrid pathway engine`.
+
+## Task 11 result
+
+- All 17 requests built. Every expected kind, timing, dead-link (0) and book check passed.
+- **R2 passes** (120 hours against 143). **R1 fails one rule**, "names no language other than Python": two key
+  points say "SQL injection". SQL is in the learner's background, which Q2 allows. Not changed, not re-run;
+  relaxing the rule needs the owner's approval.
+- The report was produced before the review fixes. After them, a three-request live run behaved as expected.
+
+## Whole-branch review (one Sonnet reviewer)
+
+No critical findings. The four important ones are fixed in `aa4cadd`. Still open:
+
+- **No rate limit on `POST /api/pathways/`.** At most 3 generated builds run at once now, but anyone can still
+  spend the day's YouTube and LLM quota. Needed before the app is public.
+- Minor, deferred: video cache never expires (and keeps empty results); anyone with a shared anonymous link can
+  claim it; links lost to an outage at build time are never restored; keyless installs reject "learn python
+  please"; a truncated outline with 6+ steps passes; engine LLM calls aren't logged to the database; tracking
+  during the late-books window loses the books; a delete during the link sweep can undo that sweep;
+  `KB_CONCURRENCY` in `.env.example` and "roadmap generator" in `app/main.py` are stale.
 
 ## Live re-check after the fixes (2026-12-16, morning, empty cache)
 
