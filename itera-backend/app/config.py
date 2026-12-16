@@ -45,10 +45,6 @@ class Settings(BaseSettings):
     # 429s using Groq's retry-after header; this sets how many times.
     groq_max_retries: int = 8
 
-    # Max concurrent LLM calls when generating a roadmap's knowledge base.
-    # Keep this low on Groq's free tier to stay under its rate limit.
-    kb_concurrency: int = 1
-
     # YouTube
     youtube_api_key: str = ""
 
