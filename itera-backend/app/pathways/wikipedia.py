@@ -13,6 +13,7 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import get_settings
 from app.models.resource_cache import ResourceCache
 from app.pathways.matcher import close_match, content_words, normalise_skill
 from app.pathways.upsert import upsert
@@ -23,8 +24,6 @@ logger = logging.getLogger(__name__)
 SEARCH_URL = "https://en.wikipedia.org/w/api.php"
 PAGE_URL = "https://en.wikipedia.org/wiki/"
 TIMEOUT_S = 5.0
-# Wikimedia asks API clients to say what they are.
-USER_AGENT = "Itera/1.0 (self-hosted learning pathway builder; looks up article titles)"
 
 _SUFFIX = re.compile(r"\s*\([^)]*\)$")  # "Wash (visual arts)"
 # Anonymous clients get 429 for parallel requests, so the whole process takes turns. One per event loop.
@@ -36,9 +35,13 @@ def _same_subject(title: str, wanted: str) -> bool:
     return close_match(title, wanted) and len(content_words(title)) <= len(content_words(wanted))
 
 
+def _user_agent() -> str:
+    return f"Itera/1.0 ({get_settings().wikipedia_contact}) httpx/{httpx.__version__}"
+
+
 async def _search(query: str, client: httpx.AsyncClient) -> httpx.Response:
     async with _turns.setdefault(asyncio.get_running_loop(), asyncio.Lock()):
-        return await client.get(SEARCH_URL, timeout=TIMEOUT_S, headers={"User-Agent": USER_AGENT}, params={
+        return await client.get(SEARCH_URL, timeout=TIMEOUT_S, headers={"User-Agent": _user_agent()}, params={
             "action": "query", "list": "search", "srsearch": query, "srlimit": 1, "format": "json",
         })
 

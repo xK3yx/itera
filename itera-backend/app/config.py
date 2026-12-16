@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     # Daily housekeeping (cache warming, link checks, expiry) inside the API process.
     run_jobs: bool = True
 
+    # Sent to Wikipedia in the User-Agent, as Wikimedia asks. A URL or email; set your own if you prefer.
+    wikipedia_contact: str = "https://github.com/xK3yx/itera"
+
     # YouTube
     youtube_api_key: str = ""
 

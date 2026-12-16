@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 
 import httpx
 import pytest
@@ -407,3 +408,29 @@ async def test_a_slow_video_lookup_does_not_hold_the_step(db_session, monkeypatc
         draft = await asyncio.wait_for(
             fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key", platforms=PLATFORMS), 2)
     assert draft.resources == []
+
+
+@pytest.mark.parametrize("contact, expected", [
+    (None, "https://github.com/xK3yx/itera"),
+    ("ops@school.example", "ops@school.example"),
+])
+async def test_wikipedia_is_told_who_is_asking(db_session, monkeypatch, contact, expected):
+    """Wikimedia allows 10 requests a minute without a contact and 200 with one."""
+    if contact:
+        monkeypatch.setattr(wikipedia.get_settings(), "wikipedia_contact", contact)
+    asked = []
+    await _fill(db_session, _step("Washes", titles=["Wash"]), _wiki({"Wash": "Wash"}, asked))
+    agent = asked[0].headers["user-agent"]
+    assert agent.startswith("Itera/") and f"({expected})" in agent
+
+
+async def test_the_contact_can_be_set_in_env(tmp_path, monkeypatch):
+    from app.config import load_settings
+
+    monkeypatch.delenv("WIKIPEDIA_CONTACT", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("WIKIPEDIA_CONTACT=me@example.org\n")
+    assert load_settings(env, tmp_path).wikipedia_contact == "me@example.org"
+    env.write_text("WIKIPEDIA_CONTACT=\n")
+    assert load_settings(env, tmp_path).wikipedia_contact == "https://github.com/xK3yx/itera"
+    assert "WIKIPEDIA_CONTACT" in (Path(__file__).parents[2] / ".env.example").read_text(encoding="utf-8")
