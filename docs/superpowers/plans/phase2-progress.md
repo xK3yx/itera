@@ -1,6 +1,6 @@
 # Phase 2 progress
 
-Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16, after Task 11 and the whole-branch review. No PR yet.
+Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16, after Task 11 and the whole-branch review.
 
 ## Done
 
@@ -27,15 +27,13 @@ Branch `phase2/pathway-engine` (from `rebuild` at `15cbeb3`). Updated 2026-12-16
 | 11 Pathway eval and bench | `d3bff54` | 326 |
 | Fix: whole-branch review findings (one round) | `aa4cadd` | 348 |
 
-**Stopped at Task 11's owner STOP.** The owner reads `docs/pathway-eval.md` and says go or no-go. On go: PR
-`phase2/pathway-engine` → `rebuild`, titled `feat: anchored-hybrid pathway engine`.
+**The owner said go (2026-12-16).** PR `phase2/pathway-engine` → `rebuild` is open for review.
 
 ## Task 11 result
 
 - All 17 requests built. Every expected kind, timing, dead-link (0) and book check passed.
-- **R2 passes** (120 hours against 143). **R1 fails one rule**, "names no language other than Python": two key
-  points say "SQL injection". SQL is in the learner's background, which Q2 allows. Not changed, not re-run;
-  relaxing the rule needs the owner's approval.
+- **R1 and R2 pass.** R1 first failed on two key points saying "SQL injection". The owner approved allowing the
+  learner's background languages (as Q2 does); the same run was judged again, not re-run.
 - The report was produced before the review fixes. After them, a three-request live run behaved as expected.
 
 ## Whole-branch review (one Sonnet reviewer)

@@ -43,7 +43,7 @@ def test_r1_fails_what_the_learner_already_knows(step):
     _step("Injection", key_points=["Stop SQL injection"]), _step("Bugs", key_points=["Pointer errors in C"]),
 ])
 def test_r1_fails_another_language(step):
-    assert "names no language other than Python" in _failed(ev.judge_r1(_result(steps=[step])))
+    assert "names no language other than Python or one in the background" in _failed(ev.judge_r1(_result(steps=[step])))
 
 
 def test_r1_fails_a_repeated_url():
@@ -90,3 +90,15 @@ def test_the_fifteen_requests_and_two_rules_are_all_there():
     assert sum(expect == "anchored" for _, expect, _ in ev.REQUESTS) == 9
     assert dict((n, b) for n, _, b in ev.REQUESTS)["R2"] == {
         "text": "data analyst", "background": "career switcher, no programming yet", "hours_per_week": 5, "weeks": 26}
+
+
+def test_r1_allows_the_languages_in_the_learners_background():
+    """Owner decision, 2026-12-16: Q2 lets a step name what the learner already works in."""
+    body = {"background": "I work as a backend developer (Python, Django, SQL)"}
+    steps = [_step("Injection", key_points=["SQL injection prevention"])]
+    assert _failed(ev.judge_r1(_result(steps=steps, body=body))) == []
+    # Still not a language from nowhere, and still no SQL lessons.
+    steps = [_step("Fuzzing", goal="Use Rust tools"), _step("SQL basics")]
+    assert _failed(ev.judge_r1(_result(steps=steps, body=body))) == [
+        "teaches no Python basics, Django, Flask or SQL",
+        "names no language other than Python or one in the background"]

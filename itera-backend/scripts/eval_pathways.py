@@ -69,6 +69,8 @@ def _built(result: dict) -> tuple[str, bool, str]:
 def judge_r1(result: dict) -> list[tuple[str, bool, str]]:
     """(rule, passed, what was found). A step teaches something if its title names it."""
     taught, languages = [], []
+    # Owner decision, 2026-12-16: the learner's own languages may be named, as Q2 allows.
+    allowed = {"python"} | languages_in(result.get("body", {}).get("background") or "")
     for step in result["steps"]:
         title = _TAUGHT.search(step["title"])
         basics = next((m for m in map(_BASICS.search, _texts(step)[1:]) if m), None)
@@ -76,14 +78,14 @@ def judge_r1(result: dict) -> list[tuple[str, bool, str]]:
             taught.append(f"\"{step['title']}\" ({(title or basics).group(0)})")
         for text in _texts(step):
             named = languages_in(text) | ({"c"} if _BARE_C.search(text) else set())
-            if named - {"python"}:
-                languages.append(f"\"{text}\" ({', '.join(sorted(named - {'python'}))})")
+            if named - allowed:
+                languages.append(f"\"{text}\" ({', '.join(sorted(named - allowed))})")
     urls = _urls(result)
     repeated = sorted({u for u in urls if urls.count(u) > 1})
     return [
         _built(result),
         ("teaches no Python basics, Django, Flask or SQL", not taught, "; ".join(taught)),
-        ("names no language other than Python", not languages, "; ".join(languages)),
+        ("names no language other than Python or one in the background", not languages, "; ".join(languages)),
         ("no URL repeats", not repeated, ", ".join(repeated)),
     ]
 
