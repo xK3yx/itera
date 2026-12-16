@@ -1,6 +1,7 @@
 """Check that a link works before a learner sees it, and remember the answer."""
 import asyncio
 import logging
+from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -52,15 +53,18 @@ async def _fetch(url: str, client: httpx.AsyncClient) -> tuple[bool, int | None]
 
 
 async def verify_many(urls, client: httpx.AsyncClient, db: AsyncSession, concurrency: int = 8,
-                      *, max_age: timedelta = MAX_AGE) -> dict[str, bool]:
-    """{url: ok}. The database is only used before and after the concurrent requests."""
+                      *, max_age: timedelta = MAX_AGE, lock: asyncio.Lock | None = None) -> dict[str, bool]:
+    """{url: ok}. The database is only used before and after the concurrent requests,
+    and only while `lock` is held, so callers can share one session."""
+    lock = lock or nullcontext()
     urls = list(dict.fromkeys(urls))
     if not urls:
         return {}
     now = datetime.now(timezone.utc)
-    cached = (await db.execute(
-        select(LinkCheck.url, LinkCheck.ok, LinkCheck.checked_at).where(LinkCheck.url.in_(urls))
-    )).all()
+    async with lock:
+        cached = (await db.execute(
+            select(LinkCheck.url, LinkCheck.ok, LinkCheck.checked_at).where(LinkCheck.url.in_(urls))
+        )).all()
     result = {url: ok for url, ok, checked_at in cached if now - as_utc(checked_at) < max_age}
 
     stale = [url for url in urls if url not in result]
@@ -75,7 +79,8 @@ async def verify_many(urls, client: httpx.AsyncClient, db: AsyncSession, concurr
         for url, (ok, status) in zip(stale, await asyncio.gather(*map(check, stale))):
             result[url] = ok
             rows.append({"url": url, "ok": ok, "status": status, "checked_at": now})
-        await upsert(db, LinkCheck, rows, "url")
+        async with lock:
+            await upsert(db, LinkCheck, rows, "url")
     return {url: result[url] for url in urls}
 
 
