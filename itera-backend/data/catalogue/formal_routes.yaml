@@ -233,8 +233,8 @@ routes:
 - id: electrical-engineering
   tags: [electrical engineering]
   aliases: [electrical engineer, electronics engineering]
-  gated: true
-  summary: Electrical engineers need an accredited degree; some work needs a licence.
+  gated: sometimes
+  summary: Electrical engineers need an accredited degree; a licence only to sign off public work.
   ladder:
   - step: Bachelor's degree in electrical engineering
   - step: Supervised experience
@@ -242,15 +242,15 @@ routes:
     detail: For work that must be signed off.
   naming_notes:
   - An electrical engineer designs systems; an electrician installs them.
-  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  licence_note: A licence is needed only to sign off public work. Rules differ by country and sometimes by state or province.
   sources:
   - title: 'O*NET OnLine: Electrical Engineers'
     url: https://www.onetonline.org/link/summary/17-2071.00
 - id: mechanical-engineering
   tags: [mechanical engineering]
   aliases: [mechanical engineer]
-  gated: true
-  summary: Mechanical engineers normally need an accredited degree.
+  gated: sometimes
+  summary: Mechanical engineers normally need an accredited degree; a licence only to sign off public work.
   ladder:
   - step: Bachelor's degree in mechanical engineering
   - step: Supervised experience
@@ -258,7 +258,7 @@ routes:
     detail: For some roles.
   naming_notes:
   - BSc, BEng and BTech can all name the engineering degree.
-  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  licence_note: A licence is needed only to sign off public work. Rules differ by country and sometimes by state or province.
   sources:
   - title: 'O*NET OnLine: Mechanical Engineers'
     url: https://www.onetonline.org/link/summary/17-2141.00

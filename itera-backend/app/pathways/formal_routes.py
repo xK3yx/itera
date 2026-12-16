@@ -2,6 +2,7 @@
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -34,7 +35,7 @@ class FormalRoute(_Strict):
     id: str
     tags: list[str]
     aliases: list[str] = []
-    gated: bool
+    gated: bool | Literal["sometimes"]  # "sometimes": only for some of the work, such as public sign-off
     summary: str
     ladder: list[Rung]
     naming_notes: list[str] = []
@@ -79,9 +80,9 @@ def match_formal_route(skill: str, routes) -> FormalRoute | None:
 
 
 def formal_route_fields(skill: str, routes) -> dict:
-    """The two pathway columns. Routes that aren't gated start collapsed."""
+    """The two pathway columns. Only routes that are never gated start collapsed."""
     route = match_formal_route(skill, routes)
     return {
         "formal_route": route.model_dump(mode="json") if route else None,
-        "formal_route_collapsed": bool(route and not route.gated),
+        "formal_route_collapsed": bool(route and route.gated is False),
     }

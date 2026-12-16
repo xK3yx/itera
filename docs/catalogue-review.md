@@ -1,6 +1,6 @@
 # Catalogue review
 
-Draft for the owner to approve or change before Task 11. Built from each course's public pages; `uv run python -m app.catalogue.check` reported 374 links, 0 dead on 2026-12-16.
+Approved by the owner on 2026-12-16, with electrical and mechanical engineering changed to "sometimes". Built from each course's public pages; `uv run python -m app.catalogue.check` reported 374 links, 0 dead on 2026-12-16.
 
 ## Courses
 
@@ -91,8 +91,8 @@ Sources are O*NET OnLine (US). Each code's page title was checked against the oc
 | [accounting](https://www.onetonline.org/link/summary/13-2011.00) | no | Bachelor's degree in accounting or finance → Professional qualification → Supervised experience | CPA, CA, ACCA and CMA are different professional bodies with different rights. |
 | [architecture](https://www.onetonline.org/link/summary/17-1011.00) | yes | Accredited architecture degree → Supervised professional experience → Registration examination | Software architect is unrelated to the protected title architect. |
 | [civil engineering](https://www.onetonline.org/link/summary/17-2051.00) | yes | Bachelor's degree in civil engineering → Supervised experience → Professional licence or chartership | BSc, BEng and BTech can all name the engineering degree. |
-| [electrical engineering](https://www.onetonline.org/link/summary/17-2071.00) | yes | Bachelor's degree in electrical engineering → Supervised experience → Professional licence or chartership | An electrical engineer designs systems; an electrician installs them. |
-| [mechanical engineering](https://www.onetonline.org/link/summary/17-2141.00) | yes | Bachelor's degree in mechanical engineering → Supervised experience → Professional licence or chartership | BSc, BEng and BTech can all name the engineering degree. |
+| [electrical engineering](https://www.onetonline.org/link/summary/17-2071.00) | sometimes (public sign-off only) | Bachelor's degree in electrical engineering → Supervised experience → Professional licence or chartership | An electrical engineer designs systems; an electrician installs them. |
+| [mechanical engineering](https://www.onetonline.org/link/summary/17-2141.00) | sometimes (public sign-off only) | Bachelor's degree in mechanical engineering → Supervised experience → Professional licence or chartership | BSc, BEng and BTech can all name the engineering degree. |
 | [electrician](https://www.onetonline.org/link/summary/47-2111.00) | yes | Apprenticeship → Trade test or licence | Wireman, electrical fitter and electrician name overlapping trades. |
 | [plumbing](https://www.onetonline.org/link/summary/47-2152.00) | yes | Apprenticeship → Trade test or licence | Pipefitter and plumber are separate trades in some countries. |
 | [welding](https://www.onetonline.org/link/summary/51-4121.00) | yes | Vocational course or apprenticeship → Welding certification | Certifications follow different standards, such as AWS or ISO. |

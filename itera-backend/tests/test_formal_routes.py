@@ -4,7 +4,7 @@ import pytest
 import yaml
 
 from app.models.pathway import Pathway
-from app.pathways.formal_routes import (FormalRouteError, formal_route_fields, load_formal_routes,
+from app.pathways.formal_routes import (FormalRouteError, committed_routes, formal_route_fields, load_formal_routes,
                                         match_formal_route)
 
 DATA = Path(__file__).resolve().parents[1] / "data" / "catalogue" / "formal_routes.yaml"
@@ -58,3 +58,12 @@ def test_non_https_source_is_a_load_error(tmp_path):
     path = _write(tmp_path, lambda d: d["routes"][0]["sources"][0].update(url="http://example.org"))
     with pytest.raises(FormalRouteError, match="law"):
         load_formal_routes(path)
+
+
+@pytest.mark.parametrize("skill, gated", [
+    ("civil engineering", True), ("electrical engineering", "sometimes"), ("mechanical engineering", "sometimes"),
+])
+def test_engineering_licences_as_the_owner_decided(skill, gated):
+    """Only civil always needs one; the others only to sign off public work. Those still start open."""
+    fields = formal_route_fields(skill, committed_routes())
+    assert fields["formal_route"]["gated"] == gated and fields["formal_route_collapsed"] is False
