@@ -23,6 +23,16 @@
 - The app runs with no `GROQ_API_KEY`/Ollama and no `YOUTUBE_API_KEY`. Generated pathways then return a clear 503 message. Anchored pathways work normally.
 - The old UI may be broken on `rebuild` during this phase (the spec allows it). No compatibility layer.
 
+## Quality rules from the phase 1 live test
+
+Two real roadmaps generated on 2026-12-16 by the old engine showed four problems. The new engine must not repeat them:
+
+- **Q1 Skip what the learner already knows.** A "Backend Developer" asking for "cybersecurity engineer using Python" got Python basics, Flask, Django REST Framework, SQL and ORMs for 16 of 32 topics. Background and current role go into the outline prompt, and the anchored builder's `before_you_start` logic already covers catalogue prerequisites.
+- **Q2 Stay in the stack the goal names.** The same roadmap had "Secure Coding Practices for C" and "Input Validation in C". A generated step may not teach a programming language that appears in neither the request text, the goal nor the background. Detect with the existing `resource_search.languages_in()`.
+- **Q3 One link per pathway.** 157 resources, 135 unique. A URL appears at most once in a pathway (the first step keeps it). Practice links appear once, on the first step that gets them.
+- **Q4 Fit the time the learner has.** "Data analyst in 6 months, 5 h/week" got 158 h (about 7.3 months). `PathwayRequest` gains `weeks?: 1–104`. When `weeks` and `hours_per_week` are both given, the budget is `weeks × hours_per_week`.
+- **LLM settings:** the matcher's LLM choice runs at temperature 0. The outline call keeps the existing default but its output is checked by Q2 and Q4.
+
 ## Review Focus
 
 1. **A request that matches two catalogue courses** (e.g. "python" → CS50P and CS50x): the lower `priority` among level-fitting courses wins, deterministically.
@@ -223,6 +233,8 @@ All paths are relative to `itera-backend/`.
   - `next_course` filled
   - no LLM function is called (pass sentinels that raise)
   - built in < 2 s with a mocked transport (`time.perf_counter`)
+  - **Q3:** a URL shared by two units appears once; practice links appear on the first step only
+  - **Q4:** a course totalling 120 h with `weeks=10, hours_per_week=5` → `budget_note` as in Task 7 (units are never cut from a catalogue course)
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat: anchored pathway builder`
 
@@ -249,6 +261,11 @@ All paths are relative to `itera-backend/`.
   - a YouTube error → step still built
   - `on_step` called in position order even when step 2 finishes before step 1
   - a step matching a catalogue unit uses that unit's lecture
+  - **Q1:** the outline prompt contains the request's `background` and `goal` text, and the instruction to leave out what the background already covers (assert on the messages passed to the fake LLM)
+  - **Q2:** an outline whose step titles name a language not in the request, goal or background (fake LLM returns "Input Validation in C" for a Python request) is retried once with that complaint; if it still drifts, the drifting steps are dropped, and if fewer than 6 remain → `OutlineError`
+  - **Q2 negative:** "C++ game engines" keeps a step titled "Memory management in C++"
+  - **Q3:** two steps whose resources share a URL → the second step loses it; a practice link appears on one step only
+  - **Q4:** with `weeks=26, hours_per_week=5` (budget 130), an outline totalling 158 h is retried once with the budget stated; if still over by more than 10 %, the pathway keeps it and gets `budget_note` = "This plan needs about N weeks at your pace, M more than you asked for." Within 10 % → no note
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat: generated pathway builder with verified resources`
 
@@ -265,7 +282,7 @@ All paths are relative to `itera-backend/`.
   - `async create_pathway(db, request: PathwayRequest, owner_id: UUID | None) -> Pathway`: inserts `status="building"`, schedules `_build(pid)` with `asyncio.create_task` (strong ref kept), returns at once. If there's no catalogue match and no LLM is configured, raise `NoGeneratorError` before inserting.
   - `_build`: match → anchored or generated. Each step is persisted, then published as `{"type":"step","step":{...}}`. Then books are persisted. `status="ready"` → publish `{"type":"done"}`. On any exception: delete the steps, `status="failed"`, `error`=a readable message, publish `{"type":"failed","error":...}`.
 - Routes (prefix `/api/pathways`):
-  - `POST /` (optional auth): body `PathwayRequest{text: str (2–200 chars), background?: ≤500, hours_per_week?: 1–60, goal?: ≤200}` → 201 `{id, status}`. `NoGeneratorError` → 503 `{"detail": "\"<skill>\" isn't in the course catalogue yet, and AI pathways need GROQ_API_KEY or a local Ollama. Add one to .env and restart."}`
+  - `POST /` (optional auth): body `PathwayRequest{text: str (2–200 chars), background?: ≤500, hours_per_week?: 1–60, weeks?: 1–104, goal?: ≤200}` → 201 `{id, status}`. `NoGeneratorError` → 503 `{"detail": "\"<skill>\" isn't in the course catalogue yet, and AI pathways need GROQ_API_KEY or a local Ollama. Add one to .env and restart."}`
   - `GET /{id}` (public) → the pathway with steps, books, and `owned_by_me` bool
   - `GET /{id}/stream` (public, `text/event-stream`): send `step` events for the steps already saved, then live events until `done`/`failed`; if the pathway is already terminal, send its steps and the terminal event, then close. Heartbeat comment every 15 s.
   - `POST /claim` (auth) body `{ids: list[str] ≤ 50}` → sets `owner_id` on those with `owner_id IS NULL`; returns `{claimed: [...]}`
@@ -282,6 +299,7 @@ All paths are relative to `itera-backend/`.
   - track creates an independent copy (deleting the original keeps the copy)
   - DELETE by a non-owner → 404
   - a failed build leaves no steps and `status="failed"`
+  - `GET /{id}` returns `budget_note` (null when within budget or no `weeks` given)
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat: pathway API with streaming builds, claiming and tracking`
 
@@ -363,12 +381,17 @@ Practice platforms must be free to use (at least a free tier with real exercises
   - "public speaking"
   - "chess openings"
   - "3D animation in Blender"
+  - **R1 (Q1, Q2, Q3):** text "cybersecurity engineer using Python", background "I work as a backend developer (Python, Django, SQL)", 12 h/week
+  - **R2 (Q4):** text "data analyst", background "career switcher, no programming yet", 5 h/week, weeks 26
   
   For each request the report lists: kind, course, step titles, resource count per step, dead links (must be 0), books (title + author), practice, and time to the first step and to done.
 - [ ] **Step 2:** Run the eval with the owner's Groq key and the YouTube key. Expected:
   - every catalogue-covered request is `anchored` in < 2 s
   - every other request is `generated`, with its first step in < 10 s
   - 0 dead links; 0 unconfirmed books
+  - **R1:** no step teaches Python basics, Django, Flask or SQL; no step names a language other than Python; no URL repeats
+  - **R2:** total hours ≤ 143 (130 + 10 %), or a `budget_note` is shown
+  - The report shows R1 and R2 first, with a pass/fail line for each rule
 - [ ] **Step 3:** Add the pathway timings to `bench.py` and record them.
 - [ ] **Step 4: Commit** `test: pathway eval across fields`
 - [ ] **STOP: owner reads `docs/pathway-eval.md` and says go/no-go.** On go: open a PR `phase2/pathway-engine` → `rebuild` titled `feat: anchored-hybrid pathway engine`, with the eval summary and the bench numbers.
