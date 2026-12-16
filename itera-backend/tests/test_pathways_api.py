@@ -77,7 +77,7 @@ async def env(tmp_path, monkeypatch):
     async def outline_reply(messages, **kwargs):
         return {"title": "Watercolour", "steps": [
             {"title": f"Topic {n}", "goal": "Paint", "hours": 3, "key_points": ["a", "b", "c"],
-             "reading_links": [{"title": "Doc", "url": f"https://docs.example.org/{n}"}]} for n in range(1, 7)]}
+             "reading_titles": []} for n in range(1, 7)]}
 
     async def no_books(skill):
         return []

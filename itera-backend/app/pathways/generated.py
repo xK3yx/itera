@@ -1,11 +1,8 @@
 """A pathway outlined by the LLM, with every link verified."""
 import asyncio
-import ipaddress
 import logging
 import re
-from contextlib import nullcontext
 from typing import Awaitable, Callable
-from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError, field_validator
@@ -21,6 +18,7 @@ from app.pathways.matcher import close_match, normalise_skill
 from app.pathways.practice import committed_platforms, practice_for
 from app.pathways.upsert import upsert
 from app.pathways.verify import verify_many
+from app.pathways.wikipedia import readings
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
 from app.services.resource_search import (RULES_VERSION, find_youtube, languages_in, short_query,
                                           topic_language)
@@ -42,27 +40,24 @@ class OutlineError(Exception):
     """No usable outline. The message is safe to show."""
 
 
-class _Link(BaseModel):
-    title: str
-    url: str
-
-
 class _Step(BaseModel):
     title: str = Field(min_length=1)
     goal: str = Field(min_length=1)
     hours: float = Field(gt=0, le=500)
     key_points: list[str] = Field(min_length=3)
-    reading_links: list[_Link] = []
+    reading_titles: list[str] = []
 
     @field_validator("key_points")
     @classmethod
     def _at_most_six(cls, value):
         return value[:6]
 
-    @field_validator("reading_links", mode="before")
+    @field_validator("reading_titles", mode="before")
     @classmethod
-    def _usable_links(cls, value):
-        return [v for v in value or [] if isinstance(v, dict) and v.get("title") and v.get("url")][:2]
+    def _titles_only(cls, value):
+        """Model-written addresses are thrown away: links come only from lookups."""
+        titles = [v.strip() for v in value or [] if isinstance(v, str)] if isinstance(value, list) else []
+        return [t for t in titles if t and "://" not in t and not t.lower().startswith("www.")][:2]
 
 
 class _Outline(BaseModel):
@@ -110,10 +105,10 @@ def _messages(skill: str, request: dict) -> list[dict]:
     return [
         {"role": "system", "content": (
             f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. {stack}"
-            "For each step give up to 2 reading links to official documentation, open "
-            "textbooks or open courseware that you are sure exist. Reply with JSON only: "
+            "For each step give up to 2 short titles of encyclopedia articles about its topic. "
+            "Do not write any web addresses. Reply with JSON only: "
             '{"title": "...", "steps": [{"title": "...", "goal": "one line", "hours": 8, '
-            '"key_points": ["3 to 6 short points"], "reading_links": [{"title": "...", "url": "https://..."}]}]}'
+            '"key_points": ["3 to 6 short points"], "reading_titles": ["Article title"]}]}'
         )},
         {"role": "user", "content": "\n".join(lines)},
     ]
@@ -160,21 +155,6 @@ async def outline(skill: str, request: dict) -> dict:
     if len(best["steps"]) < MIN_STEPS:
         raise OutlineError("The AI kept planning in a different programming language. Try rewording your goal.")
     return best
-
-
-def _is_public_https(url: str) -> bool:
-    """The server fetches these, so an LLM must not be able to point it inside the network."""
-    try:
-        parts = urlsplit(url)
-        host = (parts.hostname or "").rstrip(".")
-        if parts.scheme != "https" or "." not in host or host.endswith((".local", ".internal", ".localhost")):
-            return False
-        try:
-            return ipaddress.ip_address(host).is_global
-        except ValueError:
-            return True
-    except ValueError:
-        return False
 
 
 def _has_words(text: str, phrase: str) -> bool:
@@ -227,7 +207,7 @@ async def fill_step(
     platforms: list[dict] | None = None,
 ) -> StepDraft:
     """Attach verified material to one outlined step."""
-    lock = lock or nullcontext()
+    lock = lock or asyncio.Lock()  # the reading lookups run at once and share the session
     skill_words = normalise_skill(skill)
     platforms = committed_platforms() if platforms is None else platforms
 
@@ -237,10 +217,7 @@ async def fill_step(
         course, unit = unit_match
         resources.append({"kind": "lecture", "title": unit.title, "url": unit.url, "source": course.institution})
         problem_sets = list(unit.problem_sets or [])
-    resources += [
-        {"kind": "reading", "title": link["title"], "url": link["url"], "source": urlsplit(link["url"]).hostname}
-        for link in step.get("reading_links", []) if _is_public_https(link["url"])
-    ]
+    resources += await readings(step.get("reading_titles", []), step["title"], client, db, lock=lock)
     videos = await _video(step["title"], skill, client, db, yt_key, lock) if yt_key else []
     text = f"{skill_words} {normalise_skill(step['title'])}"
     tags = [tag for p in platforms for tag in p["tags"] if _has_words(text, normalise_skill(tag))]

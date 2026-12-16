@@ -12,9 +12,9 @@ pytestmark = pytest.mark.asyncio
 PLATFORMS = [{"id": "ex", "name": "Exercism", "url": "https://exercism.org/tracks/python", "tags": ["python"]}]
 
 
-def _step(title, hours=5, links=()):
+def _step(title, hours=5, titles=()):
     return {"title": title, "goal": f"Understand {title}", "hours": hours,
-            "key_points": ["one", "two", "three"], "reading_links": [{"title": "Doc", "url": u} for u in links]}
+            "key_points": ["one", "two", "three"], "reading_titles": list(titles)}
 
 
 def _outline(titles=None, hours=5, title="A plan"):
@@ -144,20 +144,117 @@ async def test_the_time_budget(db_session, llm, hours, calls, note):
         assert "158" in fake.text(1) and "130" in fake.text(1)
 
 
-async def test_dead_and_unsafe_reading_links_are_dropped(db_session):
-    links = ["https://docs.example.org/ok", "https://docs.example.org/dead", "http://docs.example.org/plain",
-             "https://127.0.0.1/admin", "https://db:5432/x", "https://10.0.0.5/x"]
-    requested = []
+def _wiki(results, asked=None, dead=()):
+    """A client whose Wikipedia search answers from {query: top title}; other URLs are link checks."""
+    def handler(request):
+        if request.url.host == "en.wikipedia.org" and request.url.path == "/w/api.php":
+            if asked is not None:
+                asked.append(request)
+            top = results(request.url.params["srsearch"]) if callable(results) else results.get(
+                request.url.params["srsearch"])
+            return httpx.Response(200, json={"query": {"search": [{"title": top}] if top else []}})
+        return httpx.Response(404 if str(request.url) in dead else 200)
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+async def _fill(db, step, client, skill="watercolour painting"):
+    async with client:
+        return await fill_step(step, skill, [], {}, client, db, None, platforms=PLATFORMS)
+
+
+WATERCOLOUR = "https://en.wikipedia.org/wiki/Watercolor_painting"
+
+
+async def test_a_step_without_videos_gets_a_wikipedia_reading(db_session):
+    asked = []
+    step = _step("Washes and gradients", titles=["Watercolour painting"])
+    draft = await _fill(db_session, step, _wiki({"Watercolour painting": "Watercolor painting"}, asked))
+    assert draft.resources == [
+        {"kind": "reading", "title": "Watercolor painting", "url": WATERCOLOUR, "source": "Wikipedia"}]
+    assert "Itera" in asked[0].headers["user-agent"]
+    assert asked[0].extensions["timeout"]["read"] == 5.0
+
+
+async def test_a_result_matching_the_step_title_is_accepted(db_session):
+    step = _step("Colour Theory", titles=["Chromatics for artists"])
+    draft = await _fill(db_session, step, _wiki({"Chromatics for artists": "Color theory"}))
+    assert [r["title"] for r in draft.resources] == ["Color theory"]
+
+
+async def test_a_disambiguation_suffix_does_not_block_a_match(db_session):
+    step = _step("Basics", titles=["Glazing"])
+    draft = await _fill(db_session, step, _wiki({"Glazing": "Glaze (painting technique)"}))
+    assert draft.resources == []  # "glazing" and "glaze" are not close enough
+    draft = await _fill(db_session, _step("Basics", titles=["Wash"]), _wiki({"Wash": "Wash (visual arts)"}))
+    assert [r["url"] for r in draft.resources] == ["https://en.wikipedia.org/wiki/Wash_%28visual_arts%29"]
+
+
+async def test_a_search_result_about_something_else_is_rejected(db_session):
+    step = _step("Washes and gradients", titles=["Wet-on-wet technique"])
+    draft = await _fill(db_session, step, _wiki({"Wet-on-wet technique": "Waterloo Bridge"}))
+    assert draft.resources == []
+
+
+@pytest.mark.parametrize("failure", ["timeout", 429, "junk"])
+async def test_a_wikipedia_failure_still_builds_the_step(db_session, failure):
+    searches = []
 
     def handler(request):
-        requested.append(str(request.url))
-        return httpx.Response(404 if "dead" in str(request.url) else 200)
+        if request.url.path != "/w/api.php":
+            return httpx.Response(200)
+        searches.append(1)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(429) if failure == 429 else httpx.Response(200, text="<html>")
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        draft = await fill_step(_step("Washes", links=links), "watercolour", [], {}, client, db_session, None,
-                                platforms=PLATFORMS)
-    assert [(r["kind"], r["url"]) for r in draft.resources] == [("reading", "https://docs.example.org/ok")]
-    assert sorted(requested) == ["https://docs.example.org/dead", "https://docs.example.org/ok"]
+    for _ in range(2):
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        draft = await _fill(db_session, _step("Python washes", titles=["Washes"]), client)
+        assert draft.title == "Python washes"
+        assert [r["url"] for r in draft.resources] == [PLATFORMS[0]["url"]]
+    assert len(searches) == 2  # a failure is not remembered
+
+
+async def test_searches_are_cached(db_session):
+    asked = []
+    for _ in range(2):
+        draft = await _fill(db_session, _step("Washes", titles=["Watercolour painting", "Nothing here"]),
+                            _wiki({"Watercolour painting": "Watercolor painting"}, asked))
+        assert [r["url"] for r in draft.resources] == [WATERCOLOUR]
+    assert len(asked) == 2  # one per title, including the one that found nothing
+
+
+async def test_a_dead_article_is_dropped(db_session):
+    step = _step("Washes", titles=["Watercolour painting"])
+    draft = await _fill(db_session, step,
+                        _wiki({"Watercolour painting": "Watercolor painting"}, dead=(WATERCOLOUR,)))
+    assert draft.resources == []
+
+
+async def test_no_step_stores_a_model_written_url(db_session, llm):
+    reply = _outline()
+    for step in reply["steps"]:
+        step["reading_titles"] = ["https://made.up.example/a", "www.made-up.example", step["title"]]
+        step["reading_links"] = [{"title": "Invented", "url": "https://made.up.example/b"}]
+    llm(reply)
+    asked = []
+    async with _wiki(lambda query: query, asked) as client:
+        async def on_step(position, step):
+            pass
+
+        draft = await build_generated("watercolour", {"text": "watercolour"}, [], {}, client, db_session, None,
+                                      on_step, platforms=PLATFORMS)
+    urls = [r["url"] for s in draft.steps for r in s.resources]
+    assert urls == [f"https://en.wikipedia.org/wiki/Topic_{n}" for n in range(1, 7)]
+    assert not any("made" in request.url.params["srsearch"] for request in asked)
+
+
+async def test_the_prompt_asks_for_titles_not_links(llm):
+    fake = llm(_outline())
+    await outline("watercolour", {"text": "watercolour"})
+    prompt = fake.text()
+    assert "reading_titles" in prompt and "reading_links" not in prompt and "https://" not in prompt
 
 
 async def test_a_youtube_error_still_builds_the_step(db_session, monkeypatch):
@@ -215,14 +312,19 @@ async def test_steps_are_handed_over_in_order(db_session, llm, monkeypatch):
 
 
 async def test_a_url_appears_once_and_practice_on_one_step(db_session, llm):
-    shared = "https://docs.example.org/tutorial"
     reply = _outline()
     for step in reply["steps"][:2]:
-        step["reading_links"] = [{"title": "Tutorial", "url": shared}]
+        step["reading_titles"] = ["Tutorial", "Tutorial"]
     llm(reply)
-    draft, _ = await _build(db_session, {"text": "python"})
+    async with _wiki({"Tutorial": "Tutorial"}) as client:
+        async def on_step(position, step):
+            pass
+
+        reply["steps"][0]["title"] = reply["steps"][1]["title"] = "Tutorial"
+        draft = await build_generated("python", {"text": "python"}, [], {}, client, db_session, None, on_step,
+                                      platforms=PLATFORMS)
     urls = [r["url"] for s in draft.steps for r in s.resources]
-    assert urls == [shared, PLATFORMS[0]["url"]]
+    assert urls == ["https://en.wikipedia.org/wiki/Tutorial", PLATFORMS[0]["url"]]
 
 
 async def test_books_are_proposed_for_the_skill(db_session, llm, monkeypatch):
