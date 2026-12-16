@@ -5,6 +5,7 @@ The model never writes URLs: they are built here, from what Wikipedia's own sear
 import asyncio
 import logging
 import re
+from collections import Counter
 from datetime import datetime, timezone
 from urllib.parse import quote
 from weakref import WeakKeyDictionary
@@ -30,9 +31,38 @@ _SUFFIX = re.compile(r"\s*\([^)]*\)$")  # "Wash (visual arts)"
 _turns: WeakKeyDictionary = WeakKeyDictionary()
 
 
+# A short description that names a work or a band as the thing itself ("2004 studio album by X"), not one
+# that only mentions it ("technique used in film").
+_NOT_A_TOPIC = re.compile(
+    r"(?<!\bin )(?<!\bof )(?<!\bfor )\b(?:band|album|song|single|film|(?:television|tv) series)\b"
+    r"(?=$|,| by\b| from\b| directed\b| starring\b| \()"
+    r"|disambiguation|topics referred to by the same term",
+    re.IGNORECASE,
+)
+_PERSON = re.compile(r"^Category:(?:Living people|\d{1,4}s? (?:births|deaths))$")
+
+
 def _same_subject(title: str, wanted: str) -> bool:
     """A fuzzy match that a repeated word can't fake ("Wet Wet Wet" for "wet on wet")."""
     return close_match(title, wanted) and len(content_words(title)) <= len(content_words(wanted))
+
+
+def _is_about(title: str, suggested: str, step_title: str) -> bool:
+    name = normalise_skill(_SUFFIX.sub("", title))
+    if any(_same_subject(name, normalise_skill(wanted)) for wanted in (suggested, step_title)):
+        return True
+    # A shorter name inside the suggestion ("Tort" for "Tort law"); a "(…)" suffix counts as part of it.
+    words = Counter(normalise_skill(title).split())
+    return bool(words) and words <= Counter(normalise_skill(suggested).split())
+
+
+def _is_topic(page: dict) -> bool:
+    """Not a band, album, song, film, series, person or disambiguation page."""
+    return not (
+        "disambiguation" in page.get("pageprops", {})
+        or _NOT_A_TOPIC.search(page.get("description", ""))
+        or any(_PERSON.match(c.get("title", "")) for c in page.get("categories", []))
+    )
 
 
 def _user_agent() -> str:
@@ -42,13 +72,15 @@ def _user_agent() -> str:
 async def _search(query: str, client: httpx.AsyncClient) -> httpx.Response:
     async with _turns.setdefault(asyncio.get_running_loop(), asyncio.Lock()):
         return await client.get(SEARCH_URL, timeout=TIMEOUT_S, headers={"User-Agent": _user_agent()}, params={
-            "action": "query", "list": "search", "srsearch": query, "srlimit": 1, "format": "json",
+            "action": "query", "generator": "search", "gsrsearch": query, "gsrlimit": 1,
+            "prop": "description|pageprops|categories", "ppprop": "disambiguation", "cllimit": "max",
+            "format": "json", "formatversion": 2,
         })
 
 
 async def _top_result(query: str, client: httpx.AsyncClient, db: AsyncSession, lock) -> str | None:
-    """The first search hit's title, remembered as long as a link check. Failures are not remembered."""
-    key = f"wikipedia:{normalise_skill(query)}"
+    """The first search hit's title if it is a topic, remembered as long as a link check. Failures are not remembered."""
+    key = f"wikipedia2:{normalise_skill(query)}"  # 2: only topic pages are kept
     async with lock:
         cached = (await db.execute(
             select(ResourceCache.resources, ResourceCache.created_at).where(ResourceCache.search_query == key)
@@ -58,9 +90,12 @@ async def _top_result(query: str, client: httpx.AsyncClient, db: AsyncSession, l
     try:
         resp = await asyncio.wait_for(_search(query, client), TIMEOUT_S)  # the wait for a turn counts
         resp.raise_for_status()
-        hits = resp.json()["query"]["search"]
-        title = hits[0]["title"] if hits else None
-    except (asyncio.TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError) as e:
+        body = resp.json()
+        if "error" in body:
+            raise ValueError("Wikipedia returned an error")
+        pages = body.get("query", {}).get("pages", [])
+        title = pages[0]["title"] if pages and _is_topic(pages[0]) else None
+    except (asyncio.TimeoutError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as e:
         logger.warning("[Wikipedia] search for '%s' failed: %s", query, type(e).__name__)
         return None
     async with lock:
@@ -79,7 +114,7 @@ async def readings(
     *,
     lock: asyncio.Lock | None = None,
 ) -> list[dict]:
-    """A reading for each suggested title whose top hit is about that title or about the step.
+    """A reading for each suggested title whose top hit is a topic about that title or the step.
     The links are not verified yet."""
     lock = lock or asyncio.Lock()
     found = await asyncio.gather(*(_top_result(t, client, db, lock) for t in titles))
@@ -87,8 +122,7 @@ async def readings(
     for suggested, title in zip(titles, found):
         if not title:
             continue
-        name = normalise_skill(_SUFFIX.sub("", title))
-        if not any(_same_subject(name, normalise_skill(wanted)) for wanted in (suggested, step_title)):
+        if not _is_about(title, suggested, step_title):
             continue
         out.append({"kind": "reading", "title": title, "url": PAGE_URL + quote(title.replace(" ", "_")),
                     "source": "Wikipedia"})

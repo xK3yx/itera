@@ -151,9 +151,14 @@ def _wiki(results, asked=None, dead=()):
         if request.url.host == "en.wikipedia.org" and request.url.path == "/w/api.php":
             if asked is not None:
                 asked.append(request)
-            top = results(request.url.params["srsearch"]) if callable(results) else results.get(
-                request.url.params["srsearch"])
-            return httpx.Response(200, json={"query": {"search": [{"title": top}] if top else []}})
+            query = request.url.params["gsrsearch"]
+            top = results(query) if callable(results) else results.get(query)
+            if not top:
+                return httpx.Response(200, json={"batchcomplete": True})
+            page = dict(top) if isinstance(top, dict) else {"title": top}
+            if "categories" in page:
+                page["categories"] = [{"title": f"Category:{c}"} for c in page["categories"]]
+            return httpx.Response(200, json={"query": {"pages": [page]}})
         return httpx.Response(404 if str(request.url) in dead else 200)
 
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
@@ -239,6 +244,48 @@ async def test_a_hanging_wikipedia_holds_a_step_only_for_the_timeout(db_session,
     assert draft.resources == []
 
 
+async def test_a_shorter_article_name_inside_the_suggestion_is_accepted(db_session):
+    step = _step("Liability basics", titles=["Tort law"])
+    draft = await _fill(db_session, step, _wiki({"Tort law": {"title": "Tort", "description": "Civil wrong"}}))
+    assert [r["title"] for r in draft.resources] == ["Tort"]
+
+
+@pytest.mark.parametrize("title, suggested", [
+    ("Wet Wet Wet", "Wet on wet"),          # a repeated word is not inside the suggestion
+    ("Value (ethics)", "Value in art"),     # the suffix says it is another subject
+])
+async def test_a_subset_must_really_be_inside_the_suggestion(db_session, title, suggested):
+    draft = await _fill(db_session, _step("Basics", titles=[suggested]), _wiki({suggested: title}))
+    assert draft.resources == []
+
+
+@pytest.mark.parametrize("page", [
+    {"title": "Wet Wet Wet", "description": "Scottish pop rock band"},
+    {"title": "Negative space", "description": "2004 studio album by Someone"},
+    {"title": "Negative space", "description": "2003 single by Someone"},
+    {"title": "Negative space", "description": "1999 film directed by Someone"},
+    {"title": "Negative space", "description": "American television series"},
+    {"title": "Negative space", "description": "Topics referred to by the same term"},
+    {"title": "Negative space", "pageprops": {"disambiguation": ""}},
+    {"title": "Negative space", "description": "English painter", "categories": ["1775 births", "1851 deaths"]},
+    {"title": "Negative space", "description": "English painter", "categories": ["Living people"]},
+])
+async def test_works_bands_people_and_disambiguations_are_rejected(db_session, page):
+    step = _step("Negative space", titles=[page["title"]])
+    draft = await _fill(db_session, step, _wiki({page["title"]: page}))
+    assert draft.resources == []
+
+
+@pytest.mark.parametrize("description", [
+    "Technique used in film", "Part of the process of film", "Group of musicians playing for a march",
+    "Art movement (1860 to 1890)", "Range of radio frequencies",
+])
+async def test_an_article_that_only_mentions_such_a_word_is_kept(db_session, description):
+    page = {"title": "Negative space", "description": description, "categories": ["Composition in visual art"]}
+    draft = await _fill(db_session, _step("Basics", titles=["Negative space"]), _wiki({"Negative space": page}))
+    assert [r["title"] for r in draft.resources] == ["Negative space"]
+
+
 @pytest.mark.parametrize("failure", ["timeout", 429, "junk"])
 async def test_a_wikipedia_failure_still_builds_the_step(db_session, failure):
     searches = []
@@ -290,7 +337,7 @@ async def test_no_step_stores_a_model_written_url(db_session, llm):
                                       on_step, platforms=PLATFORMS)
     urls = [r["url"] for s in draft.steps for r in s.resources]
     assert urls == [f"https://en.wikipedia.org/wiki/Topic_{n}" for n in range(1, 7)]
-    assert not any("made" in request.url.params["srsearch"] for request in asked)
+    assert not any("made" in request.url.params["gsrsearch"] for request in asked)
 
 
 async def test_the_prompt_asks_for_titles_not_links(llm):
