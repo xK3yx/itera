@@ -1,0 +1,281 @@
+"""Create pathways, build them in the background, and report their progress."""
+import asyncio
+import logging
+from dataclasses import asdict
+
+import httpx
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.config import get_settings
+from app.database import AsyncSessionLocal
+from app.models.catalogue import Course
+from app.models.pathway import Pathway, PathwayBook, PathwayStep, new_public_id
+from app.pathways.anchored import build_anchored, place_books
+from app.pathways.books import find_books, reading_cache_key
+from app.pathways.drafts import PathwayDraft, StepDraft
+from app.pathways.generated import OutlineError, build_generated
+from app.pathways.matcher import llm_choose_course, match_course, normalise_skill
+from app.pathways.stream import broadcaster
+from app.schemas.pathways import PathwayRequest
+
+logger = logging.getLogger(__name__)
+
+session_factory = AsyncSessionLocal
+tasks: set[asyncio.Task] = set()  # asyncio keeps only weak references to running tasks
+HEARTBEAT_S = 15.0
+USER_AGENT = "Itera (learning pathway link checker)"
+FAILED_MESSAGE = "Something went wrong while building this pathway. Try again."
+INTERRUPTED_MESSAGE = "Itera restarted while building this pathway. Create it again."
+BOOK_COLUMNS = ("work_key", "title", "authors", "year", "cover_id", "url")
+STEP_FIELDS = ("position", "title", "goal", "hours", "key_points", "resources", "problem_sets", "book")
+
+
+class NoGeneratorError(Exception):
+    def __init__(self, skill: str):
+        super().__init__(
+            f'"{skill}" isn\'t in the course catalogue yet, and AI pathways need GROQ_API_KEY '
+            "or a local Ollama. Add one to .env and restart."
+        )
+
+
+def new_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(headers={"User-Agent": USER_AGENT})
+
+
+async def llm_available() -> bool:
+    """A Groq key, or an Ollama that answers."""
+    settings = get_settings()
+    if settings.groq_api_key:
+        return True
+    try:
+        async with httpx.AsyncClient() as client:
+            return (await client.get(f"{settings.ollama_base_url}/api/tags", timeout=1.0)).is_success
+    except (httpx.HTTPError, httpx.InvalidURL):
+        return False
+
+
+async def load_courses(db: AsyncSession) -> list[Course]:
+    return list((await db.execute(select(Course).options(selectinload(Course.units)))).scalars())
+
+
+async def create_pathway(db: AsyncSession, request: PathwayRequest, owner_id) -> Pathway:
+    """Save a "building" pathway and start the build. Raises NoGeneratorError before saving."""
+    match = await match_course(request.text, request.background, await load_courses(db), None)
+    if match.course_id is None and not await llm_available():
+        raise NoGeneratorError(request.text)
+    pathway = Pathway(
+        id=new_public_id(), owner_id=owner_id, skill=normalise_skill(request.text) or request.text,
+        request=request.model_dump(exclude_none=True), title=request.text, status="building",
+        kind="anchored" if match.course_id else "generated",
+    )
+    db.add(pathway)
+    await db.commit()  # the build reads it on another connection
+    broadcaster.open(pathway.id)
+    task = asyncio.create_task(_build(pathway.id))
+    tasks.add(task)
+    task.add_done_callback(tasks.discard)
+    return pathway
+
+
+# ---------- Building ----------
+
+def step_payload(step) -> dict:
+    return {name: getattr(step, name) for name in STEP_FIELDS}
+
+
+def book_payload(book) -> dict:
+    return {name: getattr(book, name) for name in BOOK_COLUMNS}
+
+
+def _step_row(pid: str, position: int, draft: StepDraft) -> PathwayStep:
+    return PathwayStep(pathway_id=pid, position=position, **asdict(draft))
+
+
+def _book_rows(pid: str, books: list[dict]) -> list[PathwayBook]:
+    return [
+        PathwayBook(pathway_id=pid, position=n, **{k: book.get(k) for k in BOOK_COLUMNS})
+        for n, book in enumerate(books, 1)
+    ]
+
+
+def _books_event(books: list[dict], step_books: dict) -> dict:
+    return {
+        "type": "books",
+        "books": [{k: book.get(k) for k in BOOK_COLUMNS} for book in books],
+        "step_books": {str(position): book for position, book in step_books.items()},
+    }
+
+
+def _finish_fields(pathway: Pathway, draft: PathwayDraft) -> None:
+    for name in ("kind", "title", "course_id", "before_you_start", "next_course", "budget_note",
+                 "formal_route", "formal_route_collapsed"):
+        setattr(pathway, name, getattr(draft, name))
+    pathway.status = "ready"
+
+
+async def _build(pid: str) -> None:
+    try:
+        async with session_factory() as db, new_client() as client:
+            await _run(db, client, pid)
+    except Exception as e:  # noqa: BLE001 - whatever went wrong, the learner must be told
+        logger.exception("[Pathway] build %s failed", pid)
+        await _fail(pid, str(e) if isinstance(e, OutlineError) else FAILED_MESSAGE)
+    finally:
+        broadcaster.close(pid)
+
+
+async def _run(db: AsyncSession, client: httpx.AsyncClient, pid: str) -> None:
+    pathway = await db.get(Pathway, pid)
+    request = pathway.request
+    courses = await load_courses(db)
+    by_id = {c.id: c for c in courses}
+    choose = llm_choose_course if await llm_available() else None
+    match = await match_course(request["text"], request.get("background"), courses, choose)
+
+    if match.course_id:
+        course = by_id[match.course_id]
+        draft = await build_anchored(
+            course, course.units, request.get("background"), by_id, client, db, skill=pathway.skill,
+            weeks=request.get("weeks"), hours_per_week=request.get("hours_per_week"),
+        )
+        rows = [_step_row(pid, n, step) for n, step in enumerate(draft.steps, 1)]
+        db.add_all(rows + _book_rows(pid, draft.books))
+        _finish_fields(pathway, draft)
+        await db.commit()
+        for row in rows:
+            broadcaster.publish(pid, {"type": "step", "step": step_payload(row)})
+        if draft.pending_books:
+            await _add_late_books(db, client, pid, course, rows)
+        elif draft.books:
+            step_books = {row.position: row.book for row in rows if row.book}
+            broadcaster.publish(pid, _books_event(draft.books, step_books))
+    else:
+        async def on_step(position: int, step: StepDraft) -> None:
+            row = _step_row(pid, position, step)
+            db.add(row)
+            await db.commit()
+            broadcaster.publish(pid, {"type": "step", "step": step_payload(row)})
+
+        draft = await build_generated(
+            pathway.skill, request, courses, {c.id: c.units for c in courses}, client, db,
+            get_settings().youtube_api_key or None, on_step,
+        )
+        db.add_all(_book_rows(pid, draft.books))
+        _finish_fields(pathway, draft)
+        await db.commit()
+        if draft.books:
+            broadcaster.publish(pid, _books_event(draft.books, {}))
+    broadcaster.publish(pid, {"type": "done"})
+
+
+async def _add_late_books(db, client, pid: str, course: Course, rows: list[PathwayStep]) -> None:
+    """The pathway is already ready; books are a bonus that must never fail it."""
+    try:
+        books = await find_books(course.title, course.readings, client, db, None,
+                                 cache_key=reading_cache_key(course.id, course.readings))
+        step_books = place_books(rows, books)
+        for row in rows:
+            if row.position in step_books:
+                row.book = step_books[row.position]
+        db.add_all(_book_rows(pid, books))
+        await db.commit()
+        if books:
+            broadcaster.publish(pid, _books_event(books, step_books))
+    except Exception:  # noqa: BLE001
+        logger.exception("[Pathway] books for %s failed", pid)
+        await db.rollback()
+
+
+async def _fail(pid: str, message: str) -> None:
+    """Never leave half a pathway behind."""
+    async with session_factory() as db:
+        await db.execute(delete(PathwayStep).where(PathwayStep.pathway_id == pid))
+        await db.execute(delete(PathwayBook).where(PathwayBook.pathway_id == pid))
+        await db.execute(update(Pathway).where(Pathway.id == pid).values(status="failed", error=message))
+        await db.commit()
+    broadcaster.publish(pid, {"type": "failed", "error": message})
+
+
+async def fail_interrupted(db: AsyncSession) -> int:
+    """At startup: builds that were running when the process stopped will never finish."""
+    ids = list((await db.execute(select(Pathway.id).where(Pathway.status == "building"))).scalars())
+    ids = [pid for pid in ids if not broadcaster.active(pid)]
+    if ids:
+        await db.execute(delete(PathwayStep).where(PathwayStep.pathway_id.in_(ids)))
+        await db.execute(update(Pathway).where(Pathway.id.in_(ids))
+                         .values(status="failed", error=INTERRUPTED_MESSAGE))
+        await db.commit()
+    return len(ids)
+
+
+# ---------- Reading ----------
+
+async def get_pathway(db: AsyncSession, pid: str) -> Pathway | None:
+    query = (select(Pathway).where(Pathway.id == pid)
+             .options(selectinload(Pathway.steps), selectinload(Pathway.books))
+             .execution_options(populate_existing=True))
+    return (await db.execute(query)).scalar_one_or_none()
+
+
+async def event_stream(pid: str):
+    """Saved steps, then live ones, until done or failed. Yields None as a heartbeat."""
+    queue = broadcaster.subscribe(pid)  # before reading, so nothing falls in between
+    sent_steps: set[int] = set()
+    sent_books = False
+
+    def unsent(event: dict) -> bool:
+        nonlocal sent_books
+        if event["type"] == "step":
+            position = event["step"]["position"]
+            if position in sent_steps:
+                return False
+            sent_steps.add(position)
+        elif event["type"] == "books":
+            if sent_books:
+                return False
+            sent_books = True
+        return True
+
+    async def saved():
+        async with session_factory() as db:
+            return await get_pathway(db, pid)
+
+    try:
+        pathway = await saved()
+        for step in pathway.steps if pathway else []:
+            event = {"type": "step", "step": step_payload(step)}
+            if unsent(event):
+                yield event
+        while True:
+            try:
+                event = await asyncio.wait_for(queue.get(), HEARTBEAT_S)
+            except asyncio.TimeoutError:
+                yield None
+                continue
+            if event is None:
+                break
+            if unsent(event):
+                yield event
+            if event["type"] in ("done", "failed"):
+                return
+        # Nothing is building (any more): answer from the database.
+        pathway = await saved()
+        if pathway is None:
+            return
+        if pathway.status != "ready":
+            yield {"type": "failed", "error": pathway.error or INTERRUPTED_MESSAGE}
+            return
+        for step in pathway.steps:
+            event = {"type": "step", "step": step_payload(step)}
+            if unsent(event):
+                yield event
+        if pathway.books:
+            event = _books_event([book_payload(b) for b in pathway.books],
+                                 {s.position: s.book for s in pathway.steps if s.book})
+            if unsent(event):
+                yield event
+        yield {"type": "done"}
+    finally:
+        broadcaster.unsubscribe(pid, queue)
