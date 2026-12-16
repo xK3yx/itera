@@ -295,3 +295,17 @@ async def test_what_the_learner_knows_is_saved_as_background(env):
         saved = await db.get(Pathway, pid)
     assert saved.kind == "anchored" and saved.skill == "python"
     assert saved.request["text"] == "python" and saved.request["background"] == "I know Excel"
+
+
+async def test_the_model_can_fall_back_to_the_full_text(env, monkeypatch):
+    """The rest ("something fun") matches nothing, so the whole request is matched and kept."""
+    async def choose(skill, candidates):
+        return candidates[0].id if "python" in skill else None
+
+    monkeypatch.setattr(service, "llm_choose_course", choose)
+    pid = await _built(env, "something fun, I know python")
+    async with env.factory() as db:
+        saved = await db.get(Pathway, pid)
+    assert saved.kind == "anchored" and saved.status == "ready"
+    assert saved.skill == "something fun i know python"
+    assert saved.request["text"] == "something fun, I know python"

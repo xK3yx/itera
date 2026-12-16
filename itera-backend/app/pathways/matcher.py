@@ -26,10 +26,11 @@ _FILLER = {
 }
 _NEGATIONS = {"no", "not", "never", "without"}
 
-# "I know X" says what the learner brings, not what they want. "I have to ..." is a want.
+# "I know X" says what the learner brings, not what they want. A bare "I have ..." can be either
+# ("I have an exam on calculus"), so only clauses that state knowledge count.
 _KNOWS = re.compile(
     r"^(?:(?:and|but|so|because|though|although)\s+)?"
-    r"(?:i\s+already|i\s+know|i(?:'ve|\s+have)\s+done|i\s+have(?!\s+to\b))\b",
+    r"(?:i\s+know|i\s+already\s+(?:know|did)|i(?:'ve|\s+have)\s+(?:done|learned|used)|i\s+have\s+experience\s+with)\b",
     re.IGNORECASE,
 )
 _WANTS = re.compile(r"\b(?:want|learn|teach|become|need|would like|help me|study)\b", re.IGNORECASE)
@@ -162,6 +163,24 @@ async def match_course(
         if choice in {c.id for c in top}:
             return MatchResult(choice, "llm")
     return MatchResult(None, "none")
+
+
+async def match_request(
+    text: str,
+    background: str | None,
+    courses: list[Course],
+    llm_choose: Callable[[str, list[Course]], Awaitable[str | None]] | None,
+) -> tuple[MatchResult, str, str | None]:
+    """(match, request text, background) for a request as the learner wrote it.
+
+    Knowledge clauses are set aside first. If the rest matches no course, the whole text is matched
+    and kept, so a wrong split can never lose the subject.
+    """
+    rest, known = split_background(text, background)
+    match = await match_course(rest, known, courses, llm_choose)
+    if match.course_id or rest == text:
+        return match, rest, known
+    return await match_course(text, known, courses, llm_choose), text, known
 
 
 async def llm_choose_course(skill: str, candidates: list[Course]) -> str | None:

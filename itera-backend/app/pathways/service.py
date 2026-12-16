@@ -16,7 +16,7 @@ from app.pathways.anchored import build_anchored, place_books
 from app.pathways.books import find_books, reading_cache_key
 from app.pathways.drafts import PathwayDraft, StepDraft
 from app.pathways.generated import OutlineError, build_generated
-from app.pathways.matcher import llm_choose_course, match_course, normalise_skill, split_background
+from app.pathways.matcher import llm_choose_course, match_request, normalise_skill
 from app.pathways.stream import broadcaster
 from app.schemas.pathways import PathwayRequest
 
@@ -62,14 +62,12 @@ async def load_courses(db: AsyncSession) -> list[Course]:
 
 async def create_pathway(db: AsyncSession, request: PathwayRequest, owner_id) -> Pathway:
     """Save a "building" pathway and start the build. Raises NoGeneratorError before saving."""
-    text, background = split_background(request.text, request.background)
-    request = request.model_copy(update={"text": text, "background": background})
-    match = await match_course(request.text, request.background, await load_courses(db), None)
+    match, text, _ = await match_request(request.text, request.background, await load_courses(db), None)
     if match.course_id is None and not await llm_available():
-        raise NoGeneratorError(request.text)
+        raise NoGeneratorError(text)
     pathway = Pathway(
-        id=new_public_id(), owner_id=owner_id, skill=normalise_skill(request.text) or request.text,
-        request=request.model_dump(exclude_none=True), title=request.text, status="building",
+        id=new_public_id(), owner_id=owner_id, skill=normalise_skill(text) or text,
+        request=request.model_dump(exclude_none=True), title=text, status="building",
         kind="anchored" if match.course_id else "generated",
     )
     db.add(pathway)
@@ -134,7 +132,10 @@ async def _run(db: AsyncSession, client: httpx.AsyncClient, pid: str) -> None:
     courses = await load_courses(db)
     by_id = {c.id: c for c in courses}
     choose = llm_choose_course if await llm_available() else None
-    match = await match_course(request["text"], request.get("background"), courses, choose)
+    # Matched again with the model; what it settles on is what the pathway is built from.
+    match, text, background = await match_request(request["text"], request.get("background"), courses, choose)
+    request = {**request, "text": text, **({"background": background} if background else {})}
+    pathway.request, pathway.skill, pathway.title = request, normalise_skill(text) or text, text
 
     if match.course_id:
         course = by_id[match.course_id]

@@ -153,8 +153,16 @@ async def test_llm_choose_course_failure_is_none(monkeypatch):
     ("I already know Python and want to learn machine learning", "want to learn machine learning",
      "I already know Python"),
     ("web development but I have used HTML", "web development", "I have used HTML"),
-    ("Python, I have never programmed", "Python", "I have never programmed"),
-    ("data analysis, I have a statistics degree", "data analysis", "I have a statistics degree"),
+    ("Python, I have never programmed", "Python, I have never programmed", None),
+    ("data analysis, I have a statistics degree", "data analysis, I have a statistics degree", None),
+    ("I have an exam on calculus next week, help me", "I have an exam on calculus next week, help me", None),
+    ("calculus, I already did algebra", "calculus", "I already did algebra"),
+    ("web development, I've learned HTML", "web development", "I've learned HTML"),
+    ("web development, I have used HTML", "web development", "I have used HTML"),
+    ("web development, I've used HTML", "web development", "I've used HTML"),
+    ("data analysis, I have done some statistics", "data analysis", "I have done some statistics"),
+    ("data analysis, I have experience with Excel", "data analysis", "I have experience with Excel"),
+    ("calculus, I already have the textbook", "calculus, I already have the textbook", None),
     ("I know Python, SQL and Excel. I want to become a data analyst", "I want to become a data analyst",
      "I know Python, SQL and Excel"),
     ("Node.js, I know JavaScript", "Node.js", "I know JavaScript"),
@@ -181,3 +189,42 @@ async def test_knowing_python_anchors_machine_learning_to_cs50ai():
     result = await match_course(text, background, courses, None)
     assert result.course_id == "cs50ai" and "Python" in background
     assert prerequisite_met(next(c for c in courses if c.id == "cs50p"), background)
+
+
+def _committed():
+    return [Course(id=c.id, title=c.title, level=c.level, priority=c.priority, tags=c.tags,
+                   aliases=c.aliases, prerequisites=c.prerequisites)
+            for c in load_catalogue(CATALOGUE_PATH).courses]
+
+
+@pytest.mark.asyncio
+async def test_an_exam_on_calculus_anchors_to_calculus():
+    """Nothing is moved; no rule matches the sentence, so the model is asked about all of it."""
+    async def choose(skill, candidates):
+        return next((c.id for c in candidates if c.id == "mit-18.01sc" and "calculus" in skill), None)
+
+    result, text, background = await matcher.match_request(
+        "I have an exam on calculus next week, help me", None, _committed(), choose)
+    assert (result.course_id, text, background) == (
+        "mit-18.01sc", "I have an exam on calculus next week, help me", None)
+
+
+@pytest.mark.asyncio
+async def test_the_full_text_is_matched_when_the_rest_matches_nothing():
+    asked = []
+
+    async def choose(skill, candidates):
+        asked.append(skill)
+        return "cs50p" if "python" in skill else None
+
+    result, text, background = await matcher.match_request(
+        "something fun, I know a bit of python", "I am 30", _committed(), choose)
+    assert asked == ["something fun", "something fun i know a bit of python"]
+    assert result.course_id == "cs50p" and text == "something fun, I know a bit of python"
+    assert background == "I am 30; I know a bit of python"
+
+
+@pytest.mark.asyncio
+async def test_a_match_on_the_rest_is_used_without_the_full_text():
+    result, text, background = await matcher.match_request("machine learning, I know Python", None, _committed(), None)
+    assert (result.course_id, text, background) == ("cs50ai", "machine learning", "I know Python")
