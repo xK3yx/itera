@@ -1,42 +1,1369 @@
-# Placeholder with two courses until the full catalogue is drafted and reviewed.
+# Drafted from each course's own public pages. Hours are estimates. Key points are our own summaries
+# of the unit's stated content. Check links with: uv run python -m app.catalogue.check
 courses:
-  - id: cs50p
-    title: CS50's Introduction to Programming with Python
-    institution: Harvard University
-    url: https://cs50.harvard.edu/python/
-    cost_note: free to audit
-    level: beginner
-    priority: 1
-    tags: [python, programming]
-    aliases: [py, python programming]
-    units:
-      - title: Functions, Variables
-        url: https://cs50.harvard.edu/python/weeks/0/
-        hours: 8
-        key_points: [Call functions, Store values in variables, Define your own functions]
-      - title: Conditionals
-        url: https://cs50.harvard.edu/python/weeks/1/
-        hours: 8
-        key_points: [Branch with if and else, Compare values, Combine conditions]
-      - title: Loops
-        url: https://cs50.harvard.edu/python/weeks/2/
-        hours: 8
-        key_points: [Repeat with while, Iterate with for, Use lists and dictionaries]
-  - id: cs50x
-    title: CS50x Introduction to Computer Science
-    institution: Harvard University
-    url: https://cs50.harvard.edu/x/
-    cost_note: free to audit
-    level: beginner
-    priority: 2
-    tags: [computer science, programming]
-    aliases: [cs50]
-    units:
-      - title: Scratch
-        url: https://cs50.harvard.edu/x/weeks/0/
-        hours: 10
-        key_points: [Sequence instructions, Use loops, Use conditions]
-      - title: C
-        url: https://cs50.harvard.edu/x/weeks/1/
-        hours: 12
-        key_points: [Compile a program, Use types, Read input]
+- id: cs50p
+  title: CS50's Introduction to Programming with Python
+  institution: Harvard University
+  url: https://cs50.harvard.edu/python/
+  cost_note: free to audit
+  level: beginner
+  priority: 1
+  tags: [python, programming]
+  aliases: [py, python programming]
+  next_course_id: cs50w
+  units:
+  - title: Functions, Variables
+    url: https://cs50.harvard.edu/python/weeks/0/
+    hours: 8
+    problem_sets:
+    - name: Problem Set 0
+      url: https://cs50.harvard.edu/python/psets/0/
+    key_points: [Call functions with arguments, Tell return values from side effects, Store values in variables, Format strings]
+  - title: Conditionals
+    url: https://cs50.harvard.edu/python/weeks/1/
+    hours: 8
+    problem_sets:
+    - name: Problem Set 1
+      url: https://cs50.harvard.edu/python/psets/1/
+    key_points: ['Branch with if, elif and else', Combine conditions with and and or, Choose between cases with match]
+  - title: Loops
+    url: https://cs50.harvard.edu/python/weeks/2/
+    hours: 8
+    problem_sets:
+    - name: Problem Set 2
+      url: https://cs50.harvard.edu/python/psets/2/
+    key_points: [Repeat with while and for loops, Control loops with break and continue, Work with lists and dictionaries]
+  - title: Exceptions
+    url: https://cs50.harvard.edu/python/weeks/3/
+    hours: 8
+    problem_sets:
+    - name: Problem Set 3
+      url: https://cs50.harvard.edu/python/psets/3/
+    key_points: [Recognise common errors, Catch them with try and except, Raise exceptions of your own]
+  - title: Libraries
+    url: https://cs50.harvard.edu/python/weeks/4/
+    hours: 8
+    problem_sets:
+    - name: Problem Set 4
+      url: https://cs50.harvard.edu/python/psets/4/
+    key_points: [Import modules, Use random and statistics, Read command-line arguments]
+  - title: Unit Tests
+    url: https://cs50.harvard.edu/python/weeks/5/
+    hours: 8
+    problem_sets:
+    - name: Problem Set 5
+      url: https://cs50.harvard.edu/python/psets/5/
+    key_points: [Test code with assert, Write and run tests with pytest, Organise tests into packages]
+  - title: File I/O
+    url: https://cs50.harvard.edu/python/weeks/6/
+    hours: 8
+    problem_sets:
+    - name: Problem Set 6
+      url: https://cs50.harvard.edu/python/psets/6/
+    key_points: [Open files with with, Read and write CSV data, Sort file contents, Edit images with PIL]
+  - title: Regular Expressions
+    url: https://cs50.harvard.edu/python/weeks/7/
+    hours: 8
+    problem_sets:
+    - name: Problem Set 7
+      url: https://cs50.harvard.edu/python/psets/7/
+    key_points: [Describe patterns with regular expressions, Search and match with the re module, 'Capture, replace and split text']
+  - title: Object-Oriented Programming
+    url: https://cs50.harvard.edu/python/weeks/8/
+    hours: 8
+    problem_sets:
+    - name: Problem Set 8
+      url: https://cs50.harvard.edu/python/psets/8/
+    key_points: [Define classes and objects, 'Use properties, class methods and static methods', Reuse code with inheritance, Overload operators]
+  - title: Et Cetera
+    url: https://cs50.harvard.edu/python/weeks/9/
+    hours: 8
+    key_points: ['Use sets, constants and type hints', Document code with docstrings, Parse arguments with argparse]
+- id: cs50x
+  title: CS50x Introduction to Computer Science
+  institution: Harvard University
+  url: https://cs50.harvard.edu/x/
+  cost_note: free to audit
+  level: beginner
+  priority: 2
+  tags: [computer science, programming]
+  aliases: [cs50, introduction to computer science]
+  next_course_id: cs50w
+  units:
+  - title: Scratch
+    url: https://cs50.harvard.edu/x/weeks/0/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 0
+      url: https://cs50.harvard.edu/x/psets/0/
+    key_points: [Think computationally about inputs and outputs, 'Represent information in binary, ASCII, Unicode and RGB', Use abstraction and algorithms, Build a first program in Scratch]
+  - title: C
+    url: https://cs50.harvard.edu/x/weeks/1/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 1
+      url: https://cs50.harvard.edu/x/psets/1/
+    key_points: [Compile C source code into machine code, 'Use types, conditionals and loops', Read manual pages and header files, 'Judge correctness, design and style']
+  - title: Arrays
+    url: https://cs50.harvard.edu/x/weeks/2/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 2
+      url: https://cs50.harvard.edu/x/psets/2/
+    key_points: ['Follow preprocessing, compiling, assembling and linking', Debug a program, Store data in arrays and strings, Use command-line arguments]
+  - title: Algorithms
+    url: https://cs50.harvard.edu/x/weeks/3/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 3
+      url: https://cs50.harvard.edu/x/psets/3/
+    key_points: [Compare linear and binary search, 'Sort with bubble, selection and merge sort', Describe running time with asymptotic notation, Solve problems with recursion]
+  - title: Memory
+    url: https://cs50.harvard.edu/x/weeks/4/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 4
+      url: https://cs50.harvard.edu/x/psets/4/
+    key_points: [Use pointers and dynamic memory, Tell the stack from the heap, Recognise segmentation faults and buffer overflows, Read and write files]
+  - title: Data structures
+    url: https://cs50.harvard.edu/x/weeks/5/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 5
+      url: https://cs50.harvard.edu/x/psets/5/
+    key_points: ['Work with queues, stacks and linked lists', Search with binary search trees, Store data in hash tables and tries]
+  - title: Python
+    url: https://cs50.harvard.edu/x/weeks/6/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 6
+      url: https://cs50.harvard.edu/x/psets/6/
+    key_points: [Write functions and variables in Python, Use conditionals and loops, Import modules and packages]
+  - title: SQL
+    url: https://cs50.harvard.edu/x/weeks/7/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 7
+      url: https://cs50.harvard.edu/x/psets/7/
+    key_points: [Design tables and constraints in SQL, 'Query with keywords, functions and indexes', Use transactions to avoid race conditions, Prevent SQL injection]
+  - title: HTML, CSS and JavaScript
+    url: https://cs50.harvard.edu/x/weeks/8/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 8
+      url: https://cs50.harvard.edu/x/psets/8/
+    key_points: ['Explain TCP/IP, DNS and HTTP', Structure pages with HTML, Style them with CSS, Add behaviour with JavaScript]
+  - title: Flask
+    url: https://cs50.harvard.edu/x/weeks/9/
+    hours: 10
+    problem_sets:
+    - name: Problem Set 9
+      url: https://cs50.harvard.edu/x/psets/9/
+    key_points: [Define routes with Flask, Handle requests and responses, Keep state with sessions and cookies]
+- id: cs50w
+  title: CS50's Web Programming with Python and JavaScript
+  institution: Harvard University
+  url: https://cs50.harvard.edu/web/
+  cost_note: free to audit
+  level: intermediate
+  priority: 1
+  tags: [web development, web programming]
+  aliases: [web dev, full stack development]
+  prerequisites: [cs50x]
+  units:
+  - title: HTML, CSS
+    url: https://cs50.harvard.edu/web/weeks/0/
+    hours: 12
+    problem_sets:
+    - name: Project 0
+      url: https://cs50.harvard.edu/web/projects/0/
+    key_points: [Structure pages with HTML and forms, Style them with CSS and Sass, Design responsive layouts, Use Bootstrap]
+  - title: Git
+    url: https://cs50.harvard.edu/web/weeks/1/
+    hours: 12
+    problem_sets:
+    - name: Project 1
+      url: https://cs50.harvard.edu/web/projects/1/
+    key_points: [Record changes with commits, 'Branch, merge and resolve conflicts', Collaborate with forks and pull requests]
+  - title: Python
+    url: https://cs50.harvard.edu/web/weeks/2/
+    hours: 12
+    problem_sets:
+    - name: Project 2
+      url: https://cs50.harvard.edu/web/projects/2/
+    key_points: [Write Python functions and modules, Use sequences, Apply object-oriented and functional programming]
+  - title: Django
+    url: https://cs50.harvard.edu/web/weeks/3/
+    hours: 12
+    problem_sets:
+    - name: Project 3
+      url: https://cs50.harvard.edu/web/projects/3/
+    key_points: [Build web applications with Django, Define routes and templates, Process forms and keep sessions]
+  - title: SQL, Models, and Migrations
+    url: https://cs50.harvard.edu/web/weeks/4/
+    hours: 12
+    problem_sets:
+    - name: Project 4
+      url: https://cs50.harvard.edu/web/projects/4/
+    key_points: [Model data and relationships, Write SQL tables, Apply migrations, Manage data in Django Admin]
+  - title: JavaScript
+    url: https://cs50.harvard.edu/web/weeks/5/
+    hours: 12
+    key_points: [Respond to events, Change the DOM, Use local storage, Call APIs]
+  - title: User Interfaces
+    url: https://cs50.harvard.edu/web/weeks/6/
+    hours: 12
+    key_points: [Build single-page applications, Add infinite scroll and animation, Compose interfaces with React]
+  - title: Testing, CI/CD
+    url: https://cs50.harvard.edu/web/weeks/7/
+    hours: 12
+    key_points: [Practise test-driven development, Test Django and browser behaviour, Automate with GitHub Actions, Package with Docker]
+  - title: Scalability and Security
+    url: https://cs50.harvard.edu/web/weeks/8/
+    hours: 12
+    key_points: [Balance load and autoscale, Replicate and cache data, Secure traffic with HTTPS and public-key cryptography]
+- id: cs50ai
+  title: CS50's Introduction to Artificial Intelligence with Python
+  institution: Harvard University
+  url: https://cs50.harvard.edu/ai/
+  cost_note: free to audit
+  level: intermediate
+  priority: 1
+  tags: [artificial intelligence, machine learning]
+  aliases: [ai]
+  prerequisites: [cs50p]
+  units:
+  - title: Search
+    url: https://cs50.harvard.edu/ai/weeks/0/
+    hours: 12
+    problem_sets:
+    - name: Project 0
+      url: https://cs50.harvard.edu/ai/projects/0/
+    key_points: [Frame search problems, Compare depth-first and breadth-first search, Guide search with greedy and A* methods, Play games with minimax]
+  - title: Knowledge
+    url: https://cs50.harvard.edu/ai/weeks/1/
+    hours: 12
+    problem_sets:
+    - name: Project 1
+      url: https://cs50.harvard.edu/ai/projects/1/
+    key_points: [Represent facts in propositional logic, Infer by entailment and model checking, Apply resolution, Read first-order logic]
+  - title: Uncertainty
+    url: https://cs50.harvard.edu/ai/weeks/2/
+    hours: 12
+    problem_sets:
+    - name: Project 2
+      url: https://cs50.harvard.edu/ai/projects/2/
+    key_points: [Reason with conditional probability, Apply Bayes' rule, Model joint distributions of random variables]
+  - title: Optimization
+    url: https://cs50.harvard.edu/ai/weeks/3/
+    hours: 12
+    problem_sets:
+    - name: Project 3
+      url: https://cs50.harvard.edu/ai/projects/3/
+    key_points: [Improve solutions by local search, Use hill climbing and simulated annealing, Solve linear programs, Satisfy constraints]
+  - title: Learning
+    url: https://cs50.harvard.edu/ai/weeks/4/
+    hours: 12
+    problem_sets:
+    - name: Project 4
+      url: https://cs50.harvard.edu/ai/projects/4/
+    key_points: [Learn from labelled data, Classify with nearest neighbours and perceptrons, Use support vector machines, Learn by reinforcement]
+  - title: Neural Networks
+    url: https://cs50.harvard.edu/ai/weeks/5/
+    hours: 12
+    problem_sets:
+    - name: Project 5
+      url: https://cs50.harvard.edu/ai/projects/5/
+    key_points: [Build artificial neural networks, Choose activation functions, Train with gradient descent and backpropagation, Limit overfitting]
+  - title: Language
+    url: https://cs50.harvard.edu/ai/weeks/6/
+    hours: 12
+    problem_sets:
+    - name: Project 6
+      url: https://cs50.harvard.edu/ai/projects/6/
+    key_points: [Parse with context-free grammars, Work with n-grams and bag-of-words, Classify text with naive Bayes, Represent words as vectors]
+- id: mit-18.01sc
+  title: Single Variable Calculus
+  institution: Massachusetts Institute of Technology
+  url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/
+  cost_note: free to audit
+  level: intermediate
+  priority: 1
+  tags: [calculus]
+  aliases: [single variable calculus, differential calculus, integral calculus]
+  next_course_id: mit-18.06sc
+  units:
+  - title: Definition and Basic Rules
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/1.-differentiation/part-a-definition-and-basic-rules/
+    hours: 10
+    key_points: [Read the derivative as slope and rate of change, Work with limits and continuity, Differentiate with the basic rules]
+  - title: Implicit Differentiation and Inverse Functions
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/1.-differentiation/part-b-implicit-differentiation-and-inverse-functions/
+    hours: 10
+    problem_sets:
+    - name: Unit 1 exam
+      url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/1.-differentiation/exam-1/
+    key_points: [Differentiate implicitly, Differentiate inverse functions, Handle exponentials and logarithms]
+  - title: Approximation and Curve Sketching
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-2-applications-of-differentiation/part-a-approximation-and-curve-sketching/
+    hours: 10
+    key_points: [Approximate with linear and quadratic functions, Sketch graphs from derivatives, Find critical points]
+  - title: Optimization, Related Rates and Newton's Method
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-2-applications-of-differentiation/part-b-optimization-related-rates-and-newtons-method/
+    hours: 10
+    key_points: [Solve optimisation problems, Relate rates of change, Find roots with Newton's method]
+  - title: Mean Value Theorem, Antiderivatives and Differential Equa
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-2-applications-of-differentiation/part-c-mean-value-theorem-antiderivatives-and-differential-equations/
+    hours: 10
+    problem_sets:
+    - name: Unit 2 exam
+      url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-2-applications-of-differentiation/exam-2/
+    key_points: [Apply the Mean Value Theorem, Find antiderivatives by substitution, Solve simple differential equations]
+  - title: Definition of the Definite Integral and First Fundamental
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-3-the-definite-integral-and-its-applications/part-a-definition-of-the-definite-integral-and-first-fundamental-theorem/
+    hours: 10
+    key_points: [Define the integral with Riemann sums, Compute basic definite integrals, Apply the first fundamental theorem]
+  - title: Second Fundamental Theorem, Areas, Volumes
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-3-the-definite-integral-and-its-applications/part-b-second-fundamental-theorem-areas-volumes/
+    hours: 10
+    key_points: [Apply the second fundamental theorem, Find areas between curves, Compute volumes]
+  - title: Average Value, Probability and Numerical Integration
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-3-the-definite-integral-and-its-applications/part-c-average-value-probability-and-numerical-integration/
+    hours: 10
+    problem_sets:
+    - name: Unit 3 exam
+      url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-3-the-definite-integral-and-its-applications/exam-3/
+    key_points: [Find average values, Use integrals in probability, Integrate numerically]
+  - title: Trigonometric Powers, Trigonometric Substitution and Com
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-4-techniques-of-integration/part-a-trigonometric-powers-trigonometric-substitution-and-completing-the-square/
+    hours: 10
+    key_points: [Integrate trigonometric powers, Use trigonometric substitution, Complete the square]
+  - title: Partial Fractions, Integration by Parts, Arc Length, and
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-4-techniques-of-integration/part-b-partial-fractions-integration-by-parts-arc-length-and-surface-area/
+    hours: 10
+    key_points: [Integrate with partial fractions, Integrate by parts, Compute arc length and surface area]
+  - title: Parametric Equations and Polar Coordinates
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-4-techniques-of-integration/part-c-parametric-equations-and-polar-coordinates/
+    hours: 10
+    problem_sets:
+    - name: Unit 4 exam
+      url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-4-techniques-of-integration/exam-4/
+    key_points: [Describe curves parametrically, Work in polar coordinates, Graph polar equations]
+  - title: L'Hospital's Rule and Improper Integrals
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-5-exploring-the-infinite/part-a-lhospitals-rule-and-improper-integrals/
+    hours: 10
+    key_points: [Evaluate limits with L'Hospital's rule, Compare growth rates, Evaluate improper integrals]
+  - title: Taylor Series
+    url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/unit-5-exploring-the-infinite/part-b-taylor-series/
+    hours: 10
+    problem_sets:
+    - name: Final exam
+      url: https://ocw.mit.edu/courses/18-01sc-single-variable-calculus-fall-2010/pages/final-exam/
+    key_points: [Test series for convergence, Use power series, Build Taylor series]
+- id: mit-18.06sc
+  title: Linear Algebra
+  institution: Massachusetts Institute of Technology
+  url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/
+  cost_note: free to audit
+  level: intermediate
+  priority: 1
+  tags: [linear algebra]
+  aliases: [matrices, matrix algebra]
+  readings:
+  - title: Introduction to Linear Algebra
+    author: Gilbert Strang
+  units:
+  - title: The Geometry of Linear Equations
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/the-geometry-of-linear-equations/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: The Geometry of Linear Equations'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-1prob/
+    key_points: [See linear systems as rows and columns, Read Ax as a combination of columns, Ask when Ax = b is solvable]
+  - title: An Overview of Key Ideas
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/an-overview-of-key-ideas/
+    hours: 4
+    key_points: ['Connect vectors, matrices and subspaces', Preview the course's main ideas, Relate differences to matrices]
+  - title: Elimination with Matrices
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/elimination-with-matrices/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Elimination with Matrices'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-2prob/
+    key_points: [Eliminate to solve a system, Express steps as matrices, Back-substitute]
+  - title: Multiplication and Inverse Matrices
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/multiplication-and-inverse-matrices/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Multiplication and Inverse Matrices'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-3prob/
+    key_points: [Multiply matrices in several ways, Find an inverse, Use Gauss-Jordan elimination]
+  - title: Factorization into A = LU
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/factorization-into-a-lu/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Factorization into A = LU'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-4prob/
+    key_points: [Factor A into L and U, Invert products and transposes, Count the cost of elimination]
+  - title: Transposes, Permutations, Vector Spaces
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/transposes-permutations-vector-spaces/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Transposes, Permutations, Vector Spaces'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-5prob/
+    key_points: [Use permutation matrices, Recognise symmetric matrices, Define vector spaces and subspaces]
+  - title: Column Space and Nullspace
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/column-space-and-nullspace/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Column Space and Nullspace'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-6prob/
+    key_points: [Find the column space, Find the nullspace, Decide when Ax = b has a solution]
+  - title: 'Solving Ax = 0: Pivot Variables, Special Solutions'
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/solving-ax-0-pivot-variables-special-solutions/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Solving Ax = 0: Pivot Variables, Special Solutions'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-7prob/
+    key_points: [Separate pivot and free variables, Find special solutions, Read the rank]
+  - title: 'Solving Ax = b: Row Reduced Form R'
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/solving-ax-b-row-reduced-form-r/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Solving Ax = b: Row Reduced Form R'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-8prob/
+    key_points: [Find a particular solution, Describe all solutions, Relate rank to the number of solutions]
+  - title: Independence, Basis and Dimension
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/independence-basis-and-dimension/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Independence, Basis and Dimension'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-9prob/
+    key_points: [Test linear independence, Find a basis, Compute dimension]
+  - title: The Four Fundamental Subspaces
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/the-four-fundamental-subspaces/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: The Four Fundamental Subspaces'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-10prob/
+    key_points: [Identify the four subspaces of a matrix, Find their dimensions and bases, Connect them through rank]
+  - title: Matrix Spaces; Rank 1; Small World Graphs
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/matrix-spaces-rank-1-small-world-graphs/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Matrix Spaces; Rank 1; Small World Graphs'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-11prob/
+    key_points: [Treat matrices as vectors, Recognise rank-one matrices, Model a small world graph]
+  - title: Graphs, Networks, Incidence Matrices
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/ax-b-and-the-four-subspaces/graphs-networks-incidence-matrices/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Graphs, Networks, Incidence Matrices'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses1-12prob/
+    key_points: [Describe a network with an incidence matrix, Apply Kirchhoff's laws, Use Euler's formula]
+  - title: Orthogonal Vectors and Subspaces
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/orthogonal-vectors-and-subspaces/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Orthogonal Vectors and Subspaces'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-1prob/
+    key_points: [Test orthogonality, Relate the nullspace to the row space, Prepare to solve inconsistent systems]
+  - title: Projections onto Subspaces
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/projections-onto-subspaces/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Projections onto Subspaces'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-2prob/
+    key_points: [Project onto a line and a subspace, Build projection matrices, Derive the normal equations]
+  - title: Projection Matrices and Least Squares
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/projection-matrices-and-least-squares/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Projection Matrices and Least Squares'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-3prob/
+    key_points: [Fit a line by least squares, Interpret the projection error, Check when A transpose A is invertible]
+  - title: Orthogonal Matrices and Gram-Schmidt
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/orthogonal-matrices-and-gram-schmidt/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Orthogonal Matrices and Gram-Schmidt'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-4prob/
+    key_points: [Build orthonormal bases, Apply Gram-Schmidt, Use the QR factorisation]
+  - title: Properties of Determinants
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/properties-of-determinants/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Properties of Determinants'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-5prob/
+    key_points: [State the defining properties, Track determinants through row operations, Link a zero determinant to singularity]
+  - title: Determinant Formulas and Cofactors
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/determinant-formulas-and-cofactors/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Determinant Formulas and Cofactors'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-6prob/
+    key_points: [Compute by elimination, Expand by cofactors, Use the big formula]
+  - title: Cramer's Rule, Inverse Matrix and Volume
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/cramers-rule-inverse-matrix-and-volume/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Cramer''s Rule, Inverse Matrix and Volume'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-7prob/
+    key_points: [Solve with Cramer's rule, Write the inverse with cofactors, Measure volume with determinants]
+  - title: Eigenvalues and Eigenvectors
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/eigenvalues-and-eigenvectors/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Eigenvalues and Eigenvectors'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-8prob/
+    key_points: [Find eigenvalues from the characteristic equation, Find eigenvectors, Use trace and determinant checks]
+  - title: Diagonalization and Powers of A
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/diagonalization-and-powers-of-a/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Diagonalization and Powers of A'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-9prob/
+    key_points: [Diagonalise a matrix, Compute matrix powers, Solve difference equations]
+  - title: Differential Equations and exp(At)
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/differential-equations-and-exp-at/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Differential Equations and exp(At)'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-10prob/
+    key_points: [Define the matrix exponential, Solve linear differential equations, Judge stability from eigenvalues]
+  - title: Markov Matrices; Fourier Series
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/least-squares-determinants-and-eigenvalues/markov-matrices-fourier-series/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Markov Matrices; Fourier Series'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses2-11prob/
+    key_points: [Find steady states of Markov matrices, Project onto an orthonormal basis, Expand in Fourier series]
+  - title: Symmetric Matrices and Positive Definiteness
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/positive-definite-matrices-and-applications/symmetric-matrices-and-positive-definiteness/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Symmetric Matrices and Positive Definiteness'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses3-1prob/
+    key_points: [Use the real eigenvalues of symmetric matrices, Choose orthonormal eigenvectors, Test positive definiteness]
+  - title: Complex Matrices; Fast Fourier Transform (FFT)
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/positive-definite-matrices-and-applications/complex-matrices-fast-fourier-transform-fft/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Complex Matrices; Fast Fourier Transform (FFT)'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses3-2prob/
+    key_points: [Take inner products of complex vectors, Use the Fourier matrix, Explain the fast Fourier transform]
+  - title: Positive Definite Matrices and Minima
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/positive-definite-matrices-and-applications/positive-definite-matrices-and-minima/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Positive Definite Matrices and Minima'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses3-3prob/
+    key_points: [Test for a minimum, Connect quadratics to matrices, Picture the ellipsoid]
+  - title: Similar Matrices and Jordan Form
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/positive-definite-matrices-and-applications/similar-matrices-and-jordan-form/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Similar Matrices and Jordan Form'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses3-4prob/
+    key_points: [Recognise similar matrices, Keep eigenvalues under similarity, Reach Jordan form]
+  - title: Singular Value Decomposition
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/positive-definite-matrices-and-applications/singular-value-decomposition/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Singular Value Decomposition'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses3-5prob/
+    key_points: ['Factor any matrix as U, sigma, V transpose', Find singular values, Relate them to the four subspaces]
+  - title: Linear Transformations and their Matrices
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/positive-definite-matrices-and-applications/linear-transformations-and-their-matrices/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Linear Transformations and their Matrices'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses3-6prob/
+    key_points: [Define linear transformations, Write them as matrices, Choose input and output bases]
+  - title: Change of Basis; Image Compression
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/positive-definite-matrices-and-applications/change-of-basis-image-compression/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Change of Basis; Image Compression'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses3-7prob/
+    key_points: [Change basis, Compress images with a good basis, Compare wavelet and Fourier bases]
+  - title: Left and Right Inverses; Pseudoinverse
+    url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/pages/positive-definite-matrices-and-applications/left-and-right-inverses-pseudoinverse/
+    hours: 4
+    problem_sets:
+    - name: 'Problems: Left and Right Inverses; Pseudoinverse'
+      url: https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/resources/mit18_06scf11_ses3-8prob/
+    key_points: [Find left and right inverses, Build the pseudoinverse, Relate it to least squares]
+- id: mit-res6-012
+  title: Introduction to Probability
+  institution: Massachusetts Institute of Technology
+  url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/
+  cost_note: free to audit
+  level: intermediate
+  priority: 1
+  tags: [probability]
+  aliases: [probability theory]
+  prerequisites: [mit-18.01sc]
+  units:
+  - title: Probability models and axioms
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-1-probability-models-and-axioms/
+    hours: 5
+    key_points: [Build sample spaces, Apply the probability axioms, Compute with discrete and continuous models]
+  - title: Conditioning and bayes rule
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-2-conditioning-and-bayes-rule/
+    hours: 5
+    key_points: [Condition on information, Use the multiplication rule, Apply total probability and Bayes' rule]
+  - title: Independence
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-3-independence/
+    hours: 5
+    key_points: [Define independence, Use conditional independence, Judge the independence of several events]
+  - title: Counting
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-4-counting/
+    hours: 5
+    key_points: [Count permutations and combinations, Use binomial coefficients, Partition a set]
+  - title: Discrete random variables part i
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-5-discrete-random-variables-part-i/
+    hours: 5
+    key_points: [Describe random variables by their PMF, 'Use Bernoulli, binomial and geometric variables', Compute expectations]
+  - title: Discrete random variables part ii
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-6-discrete-random-variables-part-ii/
+    hours: 5
+    key_points: [Compute variance, Condition a random variable, Use the total expectation theorem]
+  - title: Discrete random variables part iii
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-7-discrete-random-variables-part-iii/
+    hours: 5
+    key_points: [Work with joint PMFs, Find conditional and marginal PMFs, Test independence of variables]
+  - title: Continuous random variables part i
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-8-continuous-random-variables-part-i/
+    hours: 5
+    key_points: [Describe variables by densities, Use CDFs, 'Work with uniform, exponential and normal variables']
+  - title: Continuous random variables part ii
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-9-continuous-random-variables-part-ii/
+    hours: 5
+    key_points: [Condition continuous variables, Use joint densities, Apply total probability to densities]
+  - title: Continuous random variables part iii
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-10-continuous-random-variables-part-iii/
+    hours: 5
+    key_points: [Use continuous Bayes rules, Mix discrete and continuous variables, Infer a signal from noise]
+  - title: Derived distributions
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-11-derived-distributions/
+    hours: 5
+    key_points: [Find the distribution of a function, Use linear and monotonic transforms, Handle functions of two variables]
+  - title: Sum of independent rvs covariance and correlation
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-12-sum-of-independent-rvs-covariance-and-correlation/
+    hours: 5
+    key_points: [Convolve distributions, Compute covariance, Interpret correlation]
+  - title: Conditional expectation variance revisited sum of a random number of independent rvs
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-13-conditional-expectation-variance-revisited-sum-of-a-random-number-of-independent-rvs/
+    hours: 5
+    key_points: [Treat conditional expectation as a random variable, Apply the law of total variance, Sum a random number of variables]
+  - title: Introduction to bayesian inference
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-14-introduction-to-bayesian-inference/
+    hours: 5
+    key_points: [Frame Bayesian inference, Form posterior distributions, Choose MAP or conditional expectation estimates]
+  - title: Linear models with normal noise
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-15-linear-models-with-normal-noise/
+    hours: 5
+    key_points: [Model linear observations with normal noise, Derive the posterior, Estimate trajectories]
+  - title: Least mean squares lms estimation
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-16-least-mean-squares-lms-estimation/
+    hours: 5
+    key_points: [Estimate by least mean squares, Measure mean squared error, Use properties of the estimator]
+  - title: Linear least mean squares llms estimation
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-17-linear-least-mean-squares-llms-estimation/
+    hours: 5
+    key_points: [Restrict estimates to linear functions, Derive the LLMS formula, Combine several observations]
+  - title: Inequalities convergence and the weak law of large numbers
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-18-inequalities-convergence-and-the-weak-law-of-large-numbers/
+    hours: 5
+    key_points: [Apply Markov and Chebyshev inequalities, Define convergence in probability, State the weak law of large numbers]
+  - title: The central limit theorem clt
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-19-the-central-limit-theorem-clt/
+    hours: 5
+    key_points: [State the central limit theorem, Approximate binomial probabilities, Choose sample sizes]
+  - title: An introduction to classical statistics
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-20-an-introduction-to-classical-statistics/
+    hours: 5
+    key_points: [Estimate unknown parameters classically, Build confidence intervals, Use maximum likelihood]
+  - title: The bernoulli process
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-21-the-bernoulli-process/
+    hours: 5
+    key_points: [Model repeated independent trials, Find interarrival and arrival times, Merge and split processes]
+  - title: The poisson process part i
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-22-the-poisson-process-part-i/
+    hours: 5
+    key_points: [Define the Poisson process, Count arrivals in an interval, Find arrival time distributions]
+  - title: The poisson process part ii
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-23-the-poisson-process-part-ii/
+    hours: 5
+    key_points: [Merge and split Poisson processes, Handle competing exponentials, Explain random incidence]
+  - title: Finite state markov chains
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-24-finite-state-markov-chains/
+    hours: 5
+    key_points: [Define states and transitions, Compute n-step probabilities, Classify states]
+  - title: Steady state behavior of markov chains
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-25-steady-state-behavior-of-markov-chains/
+    hours: 5
+    key_points: [Find steady-state probabilities, Use balance equations, Study birth-death processes]
+  - title: Absorption probabilities and expected time to absorption
+    url: https://ocw.mit.edu/courses/res-6-012-introduction-to-probability-spring-2018/resources/lecture-26-absorption-probabilities-and-expected-time-to-absorption/
+    hours: 5
+    key_points: [Compute absorption probabilities, Find expected time to absorption, Find mean first passage and recurrence times]
+- id: yale-musi-112
+  title: Listening to Music
+  institution: Yale University
+  url: https://oyc.yale.edu/music
+  cost_note: free to audit
+  level: beginner
+  priority: 1
+  tags: [music appreciation, classical music]
+  aliases: [listening to music, western music history]
+  readings:
+  - title: Listening to Music
+    author: Craig Wright
+  units:
+  - title: Introduction
+    url: https://oyc.yale.edu/music/musi-112/lecture-1
+    hours: 3
+    key_points: [Listen actively rather than passively, Ask why classical music matters, Recognise what the course covers]
+  - title: Introduction to Instruments and Musical Genres
+    url: https://oyc.yale.edu/music/musi-112/lecture-2
+    hours: 3
+    key_points: [Use basic classical terms, Identify orchestral instruments, Understand basic acoustics]
+  - title: 'Rhythm: Fundamentals'
+    url: https://oyc.yale.edu/music/musi-112/lecture-3
+    hours: 3
+    key_points: [Read the basics of Western notation, Hear beat and meter, Understand rhythmic values]
+  - title: 'Rhythm: Jazz, Pop and Classical'
+    url: https://oyc.yale.edu/music/musi-112/lecture-4
+    hours: 3
+    key_points: [Understand partials and overtones, Hear syncopation, 'Compare rhythm in jazz, pop and classical music']
+  - title: 'Melody: Notes, Scales, Nuts and Bolts'
+    url: https://oyc.yale.edu/music/musi-112/lecture-5
+    hours: 3
+    key_points: [Understand pitch and intervals, Hear major and minor scales, Follow a melody's shape]
+  - title: 'Melody: Mozart and Wagner'
+    url: https://oyc.yale.edu/music/musi-112/lecture-6
+    hours: 3
+    key_points: [Ask what makes a melody beautiful, Hear phrases and cadences, Compare Mozart and Wagner]
+  - title: 'Harmony: Chords and How to Build Them'
+    url: https://oyc.yale.edu/music/musi-112/lecture-7
+    hours: 3
+    key_points: [Build triads, Follow chord progressions, Tell major from minor harmony]
+  - title: 'Bass Patterns: Blues and Rock'
+    url: https://oyc.yale.edu/music/musi-112/lecture-8
+    hours: 3
+    key_points: [Listen for bass patterns, Follow the twelve-bar blues, Hear harmonic progressions in rock]
+  - title: 'Sonata-Allegro Form: Mozart and Beethoven'
+    url: https://oyc.yale.edu/music/musi-112/lecture-9
+    hours: 3
+    key_points: ['Follow exposition, development and recapitulation', Hear contrasting themes, Recognise the form in Mozart and Beethoven]
+  - title: Sonata-Allegro and Theme and Variations
+    url: https://oyc.yale.edu/music/musi-112/lecture-10
+    hours: 3
+    key_points: [Distinguish parts of sonata-allegro form, Follow theme and variations, Track a theme through changes]
+  - title: 'Form: Rondo, Sonata-Allegro and Theme and Variations (cont.)'
+    url: https://oyc.yale.edu/music/musi-112/lecture-11
+    hours: 3
+    key_points: [Recognise rondo form, Compare the three forms, Prepare to hear a live concert]
+  - title: 'Guest Conductor: Saybrook Orchestra'
+    url: https://oyc.yale.edu/music/musi-112/lecture-12
+    hours: 3
+    key_points: [Understand the conductor's role, Hear how an orchestra works, Write a critical concert review]
+  - title: 'Fugue: Bach, Bizet and Bernstein'
+    url: https://oyc.yale.edu/music/musi-112/lecture-13
+    hours: 3
+    key_points: [Follow a fugue subject, Hear counterpoint, Find fugue ideas in other arts]
+  - title: Ostinato Form in the Music of Purcell, Pachelbel, Elton John and Vitamin C
+    url: https://oyc.yale.edu/music/musi-112/lecture-14
+    hours: 3
+    key_points: [Recognise ostinato form, Hear repeated bass patterns, Trace them from Purcell to pop]
+  - title: Gregorian Chant and Music in the Sistine Chapel
+    url: https://oyc.yale.edu/music/musi-112/lecture-15
+    hours: 3
+    key_points: [Recognise Gregorian chant, Understand music of the Sistine Chapel, Place early music in history]
+  - title: 'Baroque Music: The Vocal Music of Johann Sebastian Bach'
+    url: https://oyc.yale.edu/music/musi-112/lecture-16
+    hours: 3
+    key_points: [Identify Baroque style, Follow Bach's vocal music, Hear how text shapes music]
+  - title: Mozart and His Operas
+    url: https://oyc.yale.edu/music/musi-112/lecture-17
+    hours: 3
+    key_points: [Understand Mozart's life and work, Follow recitative and aria, Hear character in opera]
+  - title: Piano Music of Mozart and Beethoven
+    url: https://oyc.yale.edu/music/musi-112/lecture-18
+    hours: 3
+    key_points: [Trace the history of the piano, Recognise piano forms, Compare Mozart and Beethoven]
+  - title: 'Romantic Opera: Verdi''s La Traviata, Bocelli, Pavarotti and Domingo'
+    url: https://oyc.yale.edu/music/musi-112/lecture-19
+    hours: 3
+    key_points: [Hear the operatic voice, Follow Romantic opera, Compare great singers]
+  - title: 'The Colossal Symphony: Beethoven, Berlioz, Mahler and Shostakovich'
+    url: https://oyc.yale.edu/music/musi-112/lecture-20
+    hours: 3
+    key_points: [Trace the growth of the symphony, 'Compare Beethoven, Berlioz, Mahler and Shostakovich', Hear changes in orchestration]
+  - title: 'Musical Impressionism and Exoticism: Debussy, Ravel and Monet'
+    url: https://oyc.yale.edu/music/musi-112/lecture-21
+    hours: 3
+    key_points: [Recognise Impressionism, Hear exotic scales and colour, Connect Debussy and Ravel to painting]
+  - title: Modernism and Mahler
+    url: https://oyc.yale.edu/music/musi-112/lecture-22
+    hours: 3
+    key_points: [Recognise Modernism, Hear dissonance and irregular rhythm, Study The Rite of Spring]
+  - title: Review of Musical Style
+    url: https://oyc.yale.edu/music/musi-112/lecture-23
+    hours: 3
+    key_points: [Identify historical periods by ear, Compare their styles, Practise careful listening]
+- id: mit-res21g-003
+  title: 'Learning Chinese: A Foundation Course in Mandarin'
+  institution: Massachusetts Institute of Technology
+  url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/
+  cost_note: free to audit
+  level: beginner
+  priority: 1
+  tags: [chinese, mandarin]
+  aliases: [mandarin chinese, chinese language]
+  units:
+  - title: 'Unit 1: Pinyin, numbers and pronouns'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit01/
+    hours: 12
+    key_points: [Learn the pinyin conventions and sounds, Say numbers and ordinals, Use stative verbs, Use basic pronouns and time words]
+  - title: 'Unit 2: Identity and names'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit02/
+    hours: 12
+    key_points: [Refine pronunciation, Use adverbs, Modify nouns, 'Give names, identity and titles']
+  - title: 'Unit 3: Amounts and nationality'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit03/
+    hours: 12
+    key_points: [Ask and state amounts, Talk about nationality, Use the cardinal directions, 'Say yes, no, thanks and sorry']
+  - title: 'Unit 4: Location and time'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit04/
+    hours: 12
+    key_points: [Contrast the tones, Express existence and location, Use time phrases, Talk about names and years]
+  - title: 'Unit 5: Food and class talk'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit05/
+    hours: 12
+    key_points: [Offer alternatives with or, Talk in class and about food, Extend the de construction, Use verbs of cognition and destination]
+  - title: 'Unit 6: People and experience'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit06/
+    hours: 12
+    key_points: [Use opposites, Describe people, Ask about experience with guò, 'Say when, before and after']
+  - title: 'Unit 7: Languages and drinks'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit07/
+    hours: 12
+    key_points: [Combine verbs and connect sentences, Talk about language abilities, Order tea and coffee, Say who you do things with]
+  - title: 'Unit 8: Sports, cities and bargaining'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit08/
+    hours: 12
+    key_points: [Sequence events, Talk about sports, Make comparisons, Bargain in a shop]
+  - title: 'Unit 9: Clothes and colours'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit09/
+    hours: 12
+    key_points: [Add more modification, Talk about clothes and colours, Set a scene with zhe, Bargain the Chinese way]
+  - title: 'Unit 10: Health and interviews'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit10/
+    hours: 12
+    key_points: [Say you feel ill, Use indefinites, Reduplicate verbs, Follow an interview and word play]
+  - title: 'Unit 11: Places, requests and recipes'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit11/
+    hours: 12
+    key_points: [Use constructions with yī, Talk about places in Beijing, Make requests, Follow a recipe]
+  - title: 'Unit 12: Photographs, family and school'
+    url: https://ocw.mit.edu/courses/res-21g-003-learning-chinese-a-foundation-course-in-mandarin-spring-2011/resources/mitres_21g_003s11_unit12/
+    hours: 12
+    key_points: [Talk about taking photographs, Discuss kinship, Read narratives on history, Describe the school system]
+- id: yale-econ-252
+  title: Financial Markets
+  institution: Yale University
+  url: https://oyc.yale.edu/economics/econ-252
+  cost_note: free to audit
+  level: beginner
+  priority: 1
+  tags: [finance, financial markets]
+  aliases: [capital markets]
+  readings:
+  - title: Foundations of Financial Markets and Institutions
+    author: Frank Fabozzi
+  - title: Finance and the Good Society
+    author: Robert Shiller
+  units:
+  - title: Introduction and What this Course Will Do for You and Your Purposes
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-1
+    hours: 3
+    key_points: [See what finance is for, 'Preview risk, behaviour and institutions', Know the course texts]
+  - title: Risk and Financial Crises
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-2
+    hours: 3
+    problem_sets:
+    - name: Problem Set 1
+      url: https://oyc.yale.edu/sites/default/files/Econ%20252%20Spring%202011%20Problem%20Set%201_0.pdf
+    key_points: [Use basic probability for risk, Measure variance and covariance, Relate them to financial crises]
+  - title: Technology and Invention in Finance
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-3
+    hours: 3
+    key_points: [See how invention shapes finance, Review return distributions, Recognise fat tails]
+  - title: Portfolio Diversification and Supporting Financial Institutions
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-4
+    hours: 3
+    problem_sets:
+    - name: Problem Set 2
+      url: https://oyc.yale.edu/sites/default/files/Econ%20252%20Spring%202011%20Problem%20Set%202_0.pdf
+    key_points: [Apply mean-variance analysis, Diversify a portfolio, Meet the capital asset pricing model]
+  - title: 'Insurance, the Archetypal Risk Management Institution: Its Opportunities and Vulnerabilities'
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-5
+    hours: 3
+    key_points: [Understand risk pooling, See how insurers work, Judge the limits of insurance]
+  - title: 'Guest Speaker: David Swensen'
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-6
+    hours: 3
+    key_points: [Learn how an endowment invests, Weigh asset allocation, Judge active management]
+  - title: Efficient Markets
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-7
+    hours: 3
+    key_points: [State the efficient markets hypothesis, Weigh the evidence, Understand random walks]
+  - title: Theory of Debt, Its Proper Role, Leverage Cycles
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-8
+    hours: 3
+    problem_sets:
+    - name: Problem Set 3
+      url: https://oyc.yale.edu/sites/default/files/Econ%20252%20Spring%202011%20Problem%20Set%203.pdf
+    key_points: [Explain what sets interest rates, Price bonds by present value, Follow leverage cycles]
+  - title: Corporate Stocks
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-9
+    hours: 3
+    key_points: [Explain why corporations exist, Understand shares and dividends, Compare debt and equity finance]
+  - title: Real Estate
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-10
+    hours: 3
+    problem_sets:
+    - name: Problem Set 4
+      url: https://oyc.yale.edu/sites/default/files/Econ%20252%20Spring%202011%20Problem%20Set%204.pdf
+    key_points: [Trace real estate finance, Understand mortgages, See how securitisation works]
+  - title: Behavioral Finance and the Role of Psychology
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-11
+    hours: 3
+    key_points: [Recognise psychological biases, Apply prospect theory, See their effect on markets]
+  - title: Misbehavior, Crises, Regulation and Self Regulation
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-12
+    hours: 3
+    key_points: [Understand why regulation exists, Follow self-regulation, Connect misbehaviour to crises]
+  - title: Banks
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-13
+    hours: 3
+    key_points: [Explain what banks do, Understand liquidity and runs, Follow banking regulation]
+  - title: Guest Speaker Maurice "Hank" Greenberg
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-14
+    hours: 3
+    key_points: [Hear an insurance chief's experience, Understand a global insurer, Weigh risk at scale]
+  - title: Forward and Futures Markets
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-15
+    hours: 3
+    problem_sets:
+    - name: Problem Set 5
+      url: https://oyc.yale.edu/sites/default/files/Econ%20252%20Spring%202011%20Problem%20Set%205.pdf
+    key_points: [Tell forwards from futures, Understand margin and settlement, Hedge with futures]
+  - title: Guest Speaker Laura Cha
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-16
+    hours: 3
+    key_points: [Learn how securities are regulated, Compare markets across countries, Weigh a regulator's choices]
+  - title: Options Markets
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-17
+    hours: 3
+    problem_sets:
+    - name: Problem Set 6
+      url: https://oyc.yale.edu/sites/default/files/Econ%20252%20Spring%202011%20Problem%20Set%206.pdf
+    key_points: [Define calls and puts, Read option payoffs, Understand option pricing]
+  - title: Monetary Policy
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-18
+    hours: 3
+    key_points: [Trace central banking, Explain monetary policy tools, Understand capital requirements]
+  - title: Investment Banks
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-19
+    hours: 3
+    key_points: [Define investment banking, Follow underwriting, Weigh its conflicts and regulation]
+  - title: Professional Money Managers and Their Influence
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-20
+    hours: 3
+    key_points: [Identify institutional investors, Understand fiduciary duty, Judge their influence]
+  - title: Exchanges, Brokers, Dealers, Clearinghouses
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-21
+    hours: 3
+    key_points: [Compare brokers and dealers, Understand exchanges, Follow clearing and settlement]
+  - title: Public and Non-Profit Finance
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-22
+    hours: 3
+    key_points: [Understand public and municipal finance, See how non-profits raise money, Weigh social purpose]
+  - title: Finding Your Purpose in a World of Financial Capitalism
+    url: https://oyc.yale.edu/economics/econ-252-11/lecture-23
+    hours: 3
+    key_points: [Review the course themes, Consider careers in finance, Weigh finance's place in society]
+- id: mit-15.501
+  title: Introduction to Financial and Managerial Accounting
+  institution: Massachusetts Institute of Technology
+  url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/
+  cost_note: free to audit
+  level: beginner
+  priority: 1
+  tags: [accounting, financial accounting]
+  aliases: [bookkeeping, managerial accounting]
+  readings:
+  - title: Financial Accounting in an Economic Context
+    author: Jamie Pratt
+  units:
+  - title: Accounting framework
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture1/
+    hours: 3
+    key_points: [Understand the accounting framework, Identify who uses financial statements, Know why accounting matters]
+  - title: Balance sheet and recording transactions
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture2resaved/
+    hours: 3
+    key_points: [Apply the accounting equation, Record transactions, Read a balance sheet]
+  - title: Income statement
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture3/
+    hours: 3
+    key_points: [Measure results of operations, Build an income statement, Separate revenue and expense from cash]
+  - title: The accrual accounting process
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture4/
+    hours: 3
+    key_points: [Apply accrual accounting, Compute cost of goods sold, Record adjusting entries]
+  - title: The accrual accounting process (continued)
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture5_feb18/
+    hours: 3
+    key_points: [Follow the accounting cycle, Classify and summarise transactions, Prepare statements]
+  - title: Receivables and revenue recognition
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture6/
+    hours: 3
+    key_points: [Decide when revenue is earned, Account for receivables, See how recognition affects profit]
+  - title: Receivables and revenue recognition (continued)
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture7/
+    hours: 3
+    key_points: [Apply revenue recognition to real statements, Estimate bad debts, Interpret receivables]
+  - title: Inventories
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture8/
+    hours: 3
+    key_points: [Define inventory, Compute cost of goods sold, Compare FIFO and LIFO]
+  - title: Cash flow analysis
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture9/
+    hours: 3
+    key_points: ['Classify operating, investing and financing flows', Build a cash flow statement, Reconcile income with cash]
+  - title: Long-lived assets
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture11_mar15/
+    hours: 3
+    key_points: [Choose to capitalise or expense, Record long-lived assets, Compute depreciation]
+  - title: Long-lived assets (continued)
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture12/
+    hours: 3
+    key_points: [Revise depreciation estimates, Account for disposals, Judge impairment]
+  - title: Marketable securities and deferred taxes
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture13market/
+    hours: 3
+    key_points: [Classify marketable securities, Apply lower of cost or market, Recognise deferred taxes]
+  - title: Marketable securities and the time value of money
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture14/
+    hours: 3
+    key_points: [Record acquisitions and dividends of securities, Discount cash flows, Compute present value]
+  - title: Long-term debt
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture15long/
+    hours: 3
+    key_points: [Record bonds and interest, Use effective interest, Analyse long-term debt]
+  - title: Leases
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture16le_acc/
+    hours: 3
+    key_points: [Tell operating from capital leases, Understand why firms lease, Judge off-balance sheet effects]
+  - title: Business combinations
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lecture18bu_comb/
+    hours: 3
+    key_points: [Account for acquisitions, Value goodwill and intangibles, Read consolidated statements]
+  - title: Introduction to cost accounting
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lec19cost_acc/
+    hours: 3
+    key_points: [Define direct and indirect costs, Trace costs to products, Link cost information to performance]
+  - title: Cost allocation
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lec20cost_alloca/
+    hours: 3
+    key_points: [Choose allocation bases, Apply activity-based costing, Identify cost drivers]
+  - title: Cost allocation (continued)
+    url: https://ocw.mit.edu/courses/15-501-introduction-to-financial-and-managerial-accounting-spring-2004/resources/lec21cost_alloii/
+    hours: 3
+    key_points: [Allocate service department costs, Recognise death spirals, Weigh costing system design]
+- id: mit-21w-755
+  title: Writing and Reading Short Stories
+  institution: Massachusetts Institute of Technology
+  url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/
+  cost_note: free to audit
+  level: beginner
+  priority: 1
+  tags: [creative writing, fiction writing]
+  aliases: [short story writing, writing short stories]
+  readings:
+  - title: The Art of the Short Story
+    author: Dana Gioia
+  units:
+  - title: Course Introduction
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses1/
+    hours: 3
+    key_points: [Learn how the class works, Read as a writer, Set up a writing practice]
+  - title: What Is the Short Story?
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses2/
+    hours: 3
+    key_points: [Define the short story, Compare it with other forms, Identify its elements]
+  - title: The Seeds of Story
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses3_seeds/
+    hours: 3
+    key_points: [Find material for stories, 'Start from image, memory or question', Keep collecting ideas]
+  - title: Potential Scenarios
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses3_scnario/
+    hours: 3
+    key_points: [Turn a premise into scenarios, Ask what if, Choose the most promising conflict]
+  - title: Emotional Truth, Discussion of Readings
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses4/
+    hours: 3
+    key_points: [Write towards emotional truth, Discuss the assigned readings, Separate truth from fact]
+  - title: Detail
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses5/
+    hours: 3
+    key_points: ['Choose concrete, telling details', Show rather than explain, Cut details that do nothing]
+  - title: Character
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses6/
+    hours: 3
+    key_points: [Build believable characters, Reveal them through action and speech, Give them desires]
+  - title: Character Creation/Sketch
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses7_sketch/
+    hours: 3
+    problem_sets:
+    - name: Character exercises
+      url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_character/
+    key_points: [Sketch a character, Invent a history, Test the character in a scene]
+  - title: Central Questions for Any Story
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses7/
+    hours: 3
+    key_points: [Ask what the character wants, Identify what is at stake, Check what changes]
+  - title: Plot
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses8/
+    hours: 3
+    key_points: [Tell story from plot, Shape conflict and causality, Build to a turning point]
+  - title: Creating Plot
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses9/
+    hours: 3
+    key_points: [Arrange events for tension, Choose where to begin and end, Plan a plot of your own]
+  - title: Reality
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses10/
+    hours: 3
+    key_points: [Create a believable world, Weigh realism against invention, Keep its rules consistent]
+  - title: Point of View
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses11/
+    hours: 3
+    key_points: ['Choose first, second or third person', Control distance and knowledge, Judge narrator reliability]
+  - title: Points of View Exercise
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses12/
+    hours: 3
+    problem_sets:
+    - name: Point of view exercise
+      url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_pov/
+    key_points: [Rewrite one scene from another view, Compare the effects, Keep the viewpoint consistent]
+  - title: Description I
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses13/
+    hours: 3
+    key_points: [Describe with the senses, Use precise language, Tie description to character]
+  - title: Description II
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses14/
+    hours: 3
+    key_points: [Use figurative language with care, Control pace through description, Revise weak passages]
+  - title: Revealing Information
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses15/
+    hours: 3
+    key_points: [Decide what to reveal and when, Create suspense, Use backstory sparingly]
+  - title: Where to Start
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses1718/
+    hours: 3
+    key_points: [Choose an opening, Begin close to the conflict, Draft without stalling]
+  - title: Place
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses20/
+    hours: 3
+    key_points: [Use setting actively, Connect place to mood, Ground scenes in location]
+  - title: Rewriting
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses2122/
+    hours: 3
+    key_points: [Read your draft critically, Act on workshop comments, Revise structure before sentences]
+  - title: The Life of the Writer
+    url: https://ocw.mit.edu/courses/21w-755-writing-and-reading-short-stories-spring-2012/resources/mit21w_755s12_ses23/
+    hours: 3
+    key_points: [Build a writing habit, Handle rejection and doubt, Keep reading and revising]
+- id: yale-phys-200
+  title: Fundamentals of Physics I
+  institution: Yale University
+  url: https://oyc.yale.edu/physics/phys-200
+  cost_note: free to audit
+  level: intermediate
+  priority: 1
+  tags: [physics]
+  aliases: [mechanics, newtonian mechanics]
+  readings:
+  - title: Physics with Modern Physics for Scientists and Engineers
+    author: Richard Wolfson
+  units:
+  - title: Course Introduction and Newtonian Mechanics
+    url: https://oyc.yale.edu/physics/phys-200/lecture-1
+    hours: 5
+    key_points: [Understand the course approach, 'Describe motion with position, velocity and acceleration', Use constant-acceleration equations]
+  - title: Vectors in Multiple Dimensions
+    url: https://oyc.yale.edu/physics/phys-200/lecture-2
+    hours: 5
+    problem_sets:
+    - name: Problem Set 1
+      url: https://oyc.yale.edu/sites/default/files/problem_set_1_4.pdf
+    key_points: [Add and resolve vectors, Describe motion in two dimensions, Analyse projectile motion]
+  - title: Newton's Laws of Motion
+    url: https://oyc.yale.edu/physics/phys-200/lecture-3
+    hours: 5
+    problem_sets:
+    - name: Problem Set 2
+      url: https://oyc.yale.edu/sites/default/files/problem_set_2_3.pdf
+    key_points: [State Newton's laws, Define mass and force, Apply the laws to simple systems]
+  - title: Newton's Laws (cont.) and Inclined Planes
+    url: https://oyc.yale.edu/physics/phys-200/lecture-4
+    hours: 5
+    problem_sets:
+    - name: Problem Set 2
+      url: https://oyc.yale.edu/sites/default/files/problem_set_2_4.pdf
+    key_points: [Draw free-body diagrams, Solve inclined plane problems, Include friction]
+  - title: Work-Energy Theorem and Law of Conservation of Energy
+    url: https://oyc.yale.edu/physics/phys-200/lecture-5
+    hours: 5
+    problem_sets:
+    - name: Problem Set 3
+      url: https://oyc.yale.edu/sites/default/files/problem_set_3_4.pdf
+    key_points: [Derive the work-energy theorem, Define kinetic and potential energy, Conserve mechanical energy]
+  - title: Law of Conservation of Energy in Higher Dimensions
+    url: https://oyc.yale.edu/physics/phys-200/lecture-6
+    hours: 5
+    problem_sets:
+    - name: Problem Set 3
+      url: https://oyc.yale.edu/sites/default/files/problem_set_3_5.pdf
+    key_points: [Take line integrals of forces, Recognise conservative forces, Conserve energy in two dimensions]
+  - title: Kepler's Laws
+    url: https://oyc.yale.edu/physics/phys-200/lecture-7
+    hours: 5
+    problem_sets:
+    - name: Problem Set 4
+      url: https://oyc.yale.edu/sites/default/files/problem_set_4_2.pdf
+    key_points: [State Kepler's laws, Use universal gravitation, Analyse orbits]
+  - title: Dynamics of a Multiple-Body System and Law of Conservation of Momentum
+    url: https://oyc.yale.edu/physics/phys-200/lecture-8
+    hours: 5
+    problem_sets:
+    - name: Problem Set 5
+      url: https://oyc.yale.edu/sites/default/files/problem_set_5_2.pdf
+    key_points: [Find the centre of mass, Conserve momentum, Analyse collisions]
+  - title: 'Rotations, Part I: Dynamics of Rigid Bodies'
+    url: https://oyc.yale.edu/physics/phys-200/lecture-9
+    hours: 5
+    problem_sets:
+    - name: Problem Set 6
+      url: https://oyc.yale.edu/sites/default/files/problem_set_6_4.pdf
+    key_points: [Describe rotation with angle and angular velocity, Compute moment of inertia, Relate torque to angular acceleration]
+  - title: 'Rotations, Part II: Parallel Axis Theorem'
+    url: https://oyc.yale.edu/physics/phys-200/lecture-10
+    hours: 5
+    problem_sets:
+    - name: Problem Set 6
+      url: https://oyc.yale.edu/sites/default/files/problem_set_6_5.pdf
+    key_points: [Apply the parallel axis theorem, Combine rotation and translation, Use rotational energy]
+  - title: Torque
+    url: https://oyc.yale.edu/physics/phys-200/lecture-11
+    hours: 5
+    problem_sets:
+    - name: Problem Set 6
+      url: https://oyc.yale.edu/sites/default/files/problem_set_6_6.pdf
+    key_points: [Compute torque, Solve static equilibrium, Conserve angular momentum]
+  - title: Introduction to Relativity
+    url: https://oyc.yale.edu/physics/phys-200/lecture-12
+    hours: 5
+    problem_sets:
+    - name: Problem Set 7
+      url: https://oyc.yale.edu/sites/default/files/problem_set_7_5.pdf
+    key_points: [State the postulates of relativity, Question simultaneity, Compare inertial frames]
+  - title: Lorentz Transformation
+    url: https://oyc.yale.edu/physics/phys-200/lecture-13
+    hours: 5
+    problem_sets:
+    - name: Problem Set 7
+      url: https://oyc.yale.edu/sites/default/files/problem_set_7_6.pdf
+    key_points: [Use the Lorentz transformations, Explain time dilation, Explain length contraction]
+  - title: Introduction to the Four-Vector
+    url: https://oyc.yale.edu/physics/phys-200/lecture-14
+    hours: 5
+    problem_sets:
+    - name: Problem Set 7
+      url: https://oyc.yale.edu/sites/default/files/problem_set_7_7.pdf
+    key_points: [Unify space and time in a four-vector, Compute invariant intervals, Read space-time diagrams]
+  - title: Four-Vector in Relativity
+    url: https://oyc.yale.edu/physics/phys-200/lecture-15
+    hours: 5
+    problem_sets:
+    - name: Problem Set 7
+      url: https://oyc.yale.edu/sites/default/files/problem_set_7_8.pdf
+    key_points: [Form the energy-momentum four-vector, Relate energy and mass, Analyse relativistic collisions]
+  - title: The Taylor Series and Other Mathematical Concepts
+    url: https://oyc.yale.edu/physics/phys-200/lecture-16
+    hours: 5
+    problem_sets:
+    - name: Problem Set 8
+      url: https://oyc.yale.edu/sites/default/files/problemset8_4.pdf
+    key_points: [Expand functions in Taylor series, Use complex numbers, Apply Euler's formula]
+  - title: Simple Harmonic Motion
+    url: https://oyc.yale.edu/physics/phys-200/lecture-17
+    hours: 5
+    problem_sets:
+    - name: Problem Set 8
+      url: https://oyc.yale.edu/sites/default/files/problemset8_5.pdf
+    key_points: [Solve the oscillator equation, Find period and amplitude, Analyse damped motion]
+  - title: Simple Harmonic Motion (cont.) and Introduction to Waves
+    url: https://oyc.yale.edu/physics/phys-200/lecture-18
+    hours: 5
+    problem_sets:
+    - name: Problem Set 9
+      url: https://oyc.yale.edu/sites/default/files/problem_set_9_3.pdf
+    key_points: [Analyse driven oscillations, Derive the wave equation, Describe travelling waves]
+  - title: Waves
+    url: https://oyc.yale.edu/physics/phys-200/lecture-19
+    hours: 5
+    problem_sets:
+    - name: Problem Set 9
+      url: https://oyc.yale.edu/sites/default/files/problem_set_9_4.pdf
+    key_points: ['Find wave speed, energy and intensity', Explain interference, Use the Doppler effect]
+  - title: Fluid Dynamics and Statics and Bernoulli's Equation
+    url: https://oyc.yale.edu/physics/phys-200/lecture-20
+    hours: 5
+    problem_sets:
+    - name: Problem Set 10
+      url: https://oyc.yale.edu/sites/default/files/problem_set_10.pdf
+    key_points: [Define density and pressure, Apply Archimedes' principle, Use Bernoulli's equation]
+  - title: Thermodynamics
+    url: https://oyc.yale.edu/physics/phys-200/lecture-21
+    hours: 5
+    problem_sets:
+    - name: Problem Set 11
+      url: https://oyc.yale.edu/sites/default/files/problem_set_11_1.pdf
+    key_points: [Define temperature, Measure with thermal scales, Track heat and thermal expansion]
+  - title: The Boltzmann Constant and First Law of Thermodynamics
+    url: https://oyc.yale.edu/physics/phys-200/lecture-22
+    hours: 5
+    problem_sets:
+    - name: Problem Set 11
+      url: https://oyc.yale.edu/sites/default/files/problem_set_11_2.pdf
+    key_points: [Explain heat as energy, Use the ideal gas law, Apply the first law]
+  - title: The Second Law of Thermodynamics and Carnot's Engine
+    url: https://oyc.yale.edu/physics/phys-200/lecture-23
+    hours: 5
+    problem_sets:
+    - name: Problem Set 12
+      url: https://oyc.yale.edu/sites/default/files/problem_set_12.pdf
+    key_points: [State the second law, Analyse Carnot engines, Compute efficiency]
+  - title: The Second Law of Thermodynamics (cont.) and Entropy
+    url: https://oyc.yale.edu/physics/phys-200/lecture-24
+    hours: 5
+    problem_sets:
+    - name: Problem Set 12
+      url: https://oyc.yale.edu/sites/default/files/problem_set_12_0.pdf
+    key_points: [Define entropy, Compute entropy changes, Explain why processes are irreversible]
