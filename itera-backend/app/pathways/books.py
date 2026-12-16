@@ -1,5 +1,7 @@
 """Books to read alongside, each confirmed in Open Library before anyone sees it."""
 import asyncio
+import hashlib
+import json
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
@@ -50,18 +52,35 @@ async def _confirm(candidate: dict, client: httpx.AsyncClient) -> dict | None:
     return None
 
 
+def reading_cache_key(course_id: str, readings: list[dict]) -> str:
+    """Changes with the readings, so an edited catalogue never serves old books."""
+    digest = hashlib.sha256(json.dumps(readings, sort_keys=True).encode()).hexdigest()[:12]
+    return f"course:{course_id}:{digest}"
+
+
+async def cached_books(key: str, db: AsyncSession, max_age: timedelta = CACHE_FOR) -> list[dict] | None:
+    """Books cached under the key, or None when there is nothing recent enough."""
+    cached = await db.get(BookCache, key, populate_existing=True)
+    if cached and datetime.now(timezone.utc) - as_utc(cached.cached_at) < max_age:
+        return cached.books
+    return None
+
+
 async def find_books(
     skill: str,
     readings: list[dict],
     client: httpx.AsyncClient,
     db: AsyncSession,
     llm_propose: Callable[[str], Awaitable[list[dict]]] | None,
+    *,
+    cache_key: str | None = None,
+    max_age: timedelta = CACHE_FOR,
 ) -> list[dict]:
     """Up to four confirmed books, course readings first. Never raises for an outside failure."""
-    key = normalise_skill(skill)
-    cached = await db.get(BookCache, key, populate_existing=True)
-    if cached and datetime.now(timezone.utc) - as_utc(cached.cached_at) < CACHE_FOR:
-        return cached.books
+    key = cache_key or normalise_skill(skill)
+    cached = await cached_books(key, db, max_age)
+    if cached is not None:
+        return cached
 
     candidates, complete = list(readings or []), True
     if llm_propose is not None:

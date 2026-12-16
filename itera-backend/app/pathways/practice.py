@@ -1,4 +1,5 @@
 """Free places to practise, picked by shared tags from data/catalogue/practice.yaml."""
+from functools import lru_cache
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -34,6 +35,11 @@ def load_platforms(path: Path = PRACTICE_PATH) -> list[dict]:
     if problems:
         raise PracticeError(f"{path}:\n  - " + "\n  - ".join(problems))
     return platforms
+
+
+@lru_cache
+def committed_platforms() -> list[dict]:
+    return load_platforms()
 
 
 def practice_for(tags: list[str], platforms: list[dict]) -> list[dict]:
