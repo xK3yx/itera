@@ -15,6 +15,8 @@ from app.pathways.upsert import upsert
 logger = logging.getLogger(__name__)
 
 MAX_AGE = timedelta(days=7)
+# A network error, a rate limit or a server error says little about the link: ask again soon.
+TRANSIENT_MAX_AGE = timedelta(hours=1)
 TIMEOUT_S = 5.0
 HEAD_REFUSED = {403, 405, 501}
 
@@ -31,6 +33,10 @@ SOFT_404: list[tuple[str, str]] = [
 def as_utc(moment: datetime) -> datetime:
     """SQLite hands timestamps back without a zone; they are stored as UTC."""
     return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def is_transient(status: int | None) -> bool:
+    return status is None or status == 429 or status >= 500
 
 
 async def _fetch(url: str, client: httpx.AsyncClient) -> tuple[bool, int | None]:
@@ -63,11 +69,16 @@ async def verify_many(urls, client: httpx.AsyncClient, db: AsyncSession, concurr
     now = datetime.now(timezone.utc)
     async with lock:
         cached = (await db.execute(
-            select(LinkCheck.url, LinkCheck.ok, LinkCheck.checked_at).where(LinkCheck.url.in_(urls))
+            select(LinkCheck.url, LinkCheck.ok, LinkCheck.status, LinkCheck.checked_at)
+            .where(LinkCheck.url.in_(urls))
         )).all()
-    result = {url: ok for url, ok, checked_at in cached if now - as_utc(checked_at) < max_age}
+    result = {}
+    for url, ok, status, checked_at in cached:
+        limit_age = min(max_age, TRANSIENT_MAX_AGE) if not ok and is_transient(status) else max_age
+        if now - as_utc(checked_at) < limit_age:
+            result[url] = ok
 
-    stale = [url for url in urls if url not in result]
+    stale = sorted(url for url in urls if url not in result)  # one lock order, so writers never deadlock
     if stale:
         limit = asyncio.Semaphore(concurrency)
 

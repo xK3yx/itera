@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # 429s using Groq's retry-after header; this sets how many times.
     groq_max_retries: int = 8
 
+    # Daily housekeeping (cache warming, link checks, expiry) inside the API process.
+    run_jobs: bool = True
+
     # YouTube
     youtube_api_key: str = ""
 

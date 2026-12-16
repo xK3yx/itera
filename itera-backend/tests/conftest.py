@@ -12,6 +12,7 @@ os.environ.setdefault("SECRET_KEY", "test-secret")
 os.environ.setdefault("JWT_SECRET_KEY", "test-jwt-secret")
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
 os.environ.setdefault("ADMIN_EMAILS", "admin@example.com")
+os.environ.setdefault("RUN_JOBS", "false")
 
 import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
