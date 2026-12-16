@@ -269,7 +269,7 @@ async def _yt_search(client: httpx.AsyncClient, key: str, q: str, kind: str, **e
     for wait in (2, 6, None):
         resp = await client.get(f"{YT_API}/search", params=params)
         # 429 is a short burst limit, not the daily quota: wait and try again.
-        if resp.status_code != 429 or wait is None:
+        if resp.status_code != 429 or wait is None or "per day" in resp.text:
             break
         await asyncio.sleep(wait)
     if resp.status_code != 200:

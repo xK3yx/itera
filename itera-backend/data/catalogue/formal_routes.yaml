@@ -1,0 +1,338 @@
+# Skills that need a degree, apprenticeship or licence. Degree levels and fields only,
+# never universities or programmes. Sources: O*NET OnLine (US); naming_notes cover other countries.
+routes:
+- id: law
+  tags: [law]
+  aliases: [lawyer, legal studies, attorney]
+  gated: true
+  summary: Practising law normally needs a law degree and a licence.
+  ladder:
+  - step: Bachelor's degree
+    detail: In law (LLB) in some countries, or in any field before a postgraduate law degree in others.
+  - step: Professional law degree
+    detail: Where law is studied after a first degree, such as the JD.
+  - step: Bar examination or vocational training
+  naming_notes:
+  - Law is an undergraduate LLB in the UK, Bangladesh and Malaysia, but a postgraduate JD in the US.
+  licence_note: Many countries require admission to a bar or law society. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Lawyers'
+    url: https://www.onetonline.org/link/summary/23-1011.00
+- id: criminal-justice
+  tags: [criminal justice]
+  aliases: [policing, police officer, law enforcement]
+  gated: true
+  summary: Police and corrections work has its own recruitment, training and, for some roles, degrees.
+  ladder:
+  - step: Secondary school certificate
+    detail: The entry requirement in many places.
+  - step: Police academy or recruit training
+  - step: Bachelor's degree
+    detail: Criminal justice or criminology; asked for in some forces and for promotion.
+  naming_notes:
+  - Studying criminal justice is not the same as studying law.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Police and Sheriff''s Patrol Officers'
+    url: https://www.onetonline.org/link/summary/33-3051.00
+- id: medicine
+  tags: [medicine]
+  aliases: [doctor, physician, medical doctor]
+  gated: true
+  summary: Doctors need a medical degree, supervised training and a licence.
+  ladder:
+  - step: Medical degree
+    detail: Entered from school (MBBS) or after a first degree (MD).
+  - step: Internship or foundation training
+  - step: Specialty residency
+  - step: Licensing examination
+  naming_notes:
+  - MBBS, MBChB and MD name the first medical qualification in different countries.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Family Medicine Physicians'
+    url: https://www.onetonline.org/link/summary/29-1215.00
+- id: nursing
+  tags: [nursing]
+  aliases: [nurse, registered nurse]
+  gated: true
+  summary: Registered nurses need an approved nursing programme and a licence.
+  ladder:
+  - step: Diploma, associate or bachelor's degree in nursing
+  - step: Supervised clinical practice
+  - step: Licensing examination
+  naming_notes:
+  - Registered Nurse, Staff Nurse and Enrolled Nurse mean different levels in different countries.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Registered Nurses'
+    url: https://www.onetonline.org/link/summary/29-1141.00
+- id: pharmacy
+  tags: [pharmacy]
+  aliases: [pharmacist]
+  gated: true
+  summary: Pharmacists need a pharmacy degree and registration.
+  ladder:
+  - step: Pharmacy degree
+    detail: BPharm or MPharm in many countries; PharmD in the US.
+  - step: Pre-registration training or internship
+  - step: Licensing examination
+  naming_notes:
+  - A BPharm qualifies pharmacists in some countries, while the US requires a PharmD.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Pharmacists'
+    url: https://www.onetonline.org/link/summary/29-1051.00
+- id: dentistry
+  tags: [dentistry]
+  aliases: [dentist]
+  gated: true
+  summary: Dentists need a dental degree and a licence.
+  ladder:
+  - step: Dental degree
+    detail: BDS from school in many countries; DDS or DMD after a first degree in the US.
+  - step: Supervised practice
+  - step: Licensing examination
+  naming_notes:
+  - BDS, DDS and DMD are all first dental qualifications.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Dentists, General'
+    url: https://www.onetonline.org/link/summary/29-1021.00
+- id: physiotherapy
+  tags: [physiotherapy]
+  aliases: [physiotherapist, physical therapy, physical therapist]
+  gated: true
+  summary: Physiotherapists need an accredited degree and registration.
+  ladder:
+  - step: Physiotherapy degree
+    detail: Bachelor's in many countries; Doctor of Physical Therapy in the US.
+  - step: Clinical placements
+  - step: Licensing or registration
+  naming_notes:
+  - The US says physical therapist; much of the world says physiotherapist.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Physical Therapists'
+    url: https://www.onetonline.org/link/summary/29-1123.00
+- id: veterinary-medicine
+  tags: [veterinary medicine]
+  aliases: [veterinarian, vet, veterinary science]
+  gated: true
+  summary: Vets need a veterinary degree and a licence.
+  ladder:
+  - step: Veterinary degree
+    detail: BVSc or DVM.
+  - step: Licensing or registration
+  naming_notes:
+  - DVM is a professional doctorate entered after science study in the US; BVSc is entered from school elsewhere.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Veterinarians'
+    url: https://www.onetonline.org/link/summary/29-1131.00
+- id: psychology
+  tags: [psychology]
+  aliases: [psychologist, counselling, counseling, psychotherapy]
+  gated: true
+  summary: Practising as a psychologist or counsellor needs postgraduate study and supervised hours.
+  ladder:
+  - step: Bachelor's degree in psychology
+  - step: Master's degree
+    detail: Enough for counselling in many places.
+  - step: Doctorate
+    detail: Needed for the title clinical psychologist in some countries.
+  - step: Supervised practice and licence
+  naming_notes:
+  - Which titles are protected (psychologist, counsellor, therapist) differs by country.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Clinical and Counseling Psychologists'
+    url: https://www.onetonline.org/link/summary/19-3033.00
+- id: social-work
+  tags: [social work]
+  aliases: [social worker]
+  gated: true
+  summary: Social workers normally need a social work degree and registration.
+  ladder:
+  - step: Bachelor's degree in social work
+  - step: Field placements
+  - step: Master's degree
+    detail: For clinical roles.
+  - step: Licence or registration
+  naming_notes:
+  - Social work assistant roles often need less than the protected title social worker.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Child, Family, and School Social Workers'
+    url: https://www.onetonline.org/link/summary/21-1021.00
+- id: teaching
+  tags: [teaching]
+  aliases: [teacher, school teacher]
+  gated: true
+  summary: School teachers normally need a degree and a teaching qualification.
+  ladder:
+  - step: Bachelor's degree
+    detail: In education, or in a subject followed by teacher training.
+  - step: Teacher training with classroom practice
+    detail: Such as a PGCE or a BEd.
+  - step: Teaching licence or certification
+  naming_notes:
+  - BEd, PGCE and state certification are different names for the teaching qualification.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Elementary School Teachers'
+    url: https://www.onetonline.org/link/summary/25-2021.00
+- id: accounting
+  tags: [accounting]
+  aliases: [accountant, chartered accountant, auditing]
+  gated: false
+  summary: You can do bookkeeping without a degree; signing audits needs a professional qualification.
+  ladder:
+  - step: Bachelor's degree in accounting or finance
+  - step: Professional qualification
+    detail: Such as CPA, ACCA or CA.
+  - step: Supervised experience
+  naming_notes:
+  - CPA, CA, ACCA and CMA are different professional bodies with different rights.
+  licence_note: Only the audit and some tax work is restricted. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Accountants and Auditors'
+    url: https://www.onetonline.org/link/summary/13-2011.00
+- id: architecture
+  tags: [architecture]
+  aliases: [architect]
+  gated: true
+  summary: The title architect needs an accredited degree, experience and registration.
+  ladder:
+  - step: Accredited architecture degree
+    detail: Often five years, or a bachelor's followed by a master's.
+  - step: Supervised professional experience
+  - step: Registration examination
+  naming_notes:
+  - Software architect is unrelated to the protected title architect.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Architects'
+    url: https://www.onetonline.org/link/summary/17-1011.00
+- id: civil-engineering
+  tags: [civil engineering]
+  aliases: [civil engineer]
+  gated: true
+  summary: Civil engineers need an accredited degree; signing off designs needs a licence.
+  ladder:
+  - step: Bachelor's degree in civil engineering
+  - step: Supervised experience
+  - step: Professional licence or chartership
+    detail: Such as PE or CEng.
+  naming_notes:
+  - BSc, BEng and BTech can all name the engineering degree.
+  licence_note: Licensing differs by country and sometimes by state or province. Check the rules where you'll work.
+  sources:
+  - title: 'O*NET OnLine: Civil Engineers'
+    url: https://www.onetonline.org/link/summary/17-2051.00
+- id: electrical-engineering
+  tags: [electrical engineering]
+  aliases: [electrical engineer, electronics engineering]
+  gated: sometimes
+  summary: Electrical engineers need an accredited degree; a licence only to sign off public work.
+  ladder:
+  - step: Bachelor's degree in electrical engineering
+  - step: Supervised experience
+  - step: Professional licence or chartership
+    detail: For work that must be signed off.
+  naming_notes:
+  - An electrical engineer designs systems; an electrician installs them.
+  licence_note: A licence is needed only to sign off public work. Rules differ by country and sometimes by state or province.
+  sources:
+  - title: 'O*NET OnLine: Electrical Engineers'
+    url: https://www.onetonline.org/link/summary/17-2071.00
+- id: mechanical-engineering
+  tags: [mechanical engineering]
+  aliases: [mechanical engineer]
+  gated: sometimes
+  summary: Mechanical engineers normally need an accredited degree; a licence only to sign off public work.
+  ladder:
+  - step: Bachelor's degree in mechanical engineering
+  - step: Supervised experience
+  - step: Professional licence or chartership
+    detail: For some roles.
+  naming_notes:
+  - BSc, BEng and BTech can all name the engineering degree.
+  licence_note: A licence is needed only to sign off public work. Rules differ by country and sometimes by state or province.
+  sources:
+  - title: 'O*NET OnLine: Mechanical Engineers'
+    url: https://www.onetonline.org/link/summary/17-2141.00
+- id: electrician
+  tags: [electrician]
+  aliases: [electrical installation, house wiring]
+  gated: true
+  summary: Electricians usually learn through an apprenticeship and need a licence for mains work.
+  ladder:
+  - step: Apprenticeship
+    detail: Paid work combined with classroom study, often three to five years.
+  - step: Trade test or licence
+  naming_notes:
+  - Wireman, electrical fitter and electrician name overlapping trades.
+  licence_note: Mains wiring is dangerous and restricted by law in many places.
+  sources:
+  - title: 'O*NET OnLine: Electricians'
+    url: https://www.onetonline.org/link/summary/47-2111.00
+- id: plumbing
+  tags: [plumbing]
+  aliases: [plumber, pipefitting]
+  gated: true
+  summary: Plumbers usually learn through an apprenticeship; many places require a licence.
+  ladder:
+  - step: Apprenticeship
+    detail: Paid work combined with classroom study.
+  - step: Trade test or licence
+  naming_notes:
+  - Pipefitter and plumber are separate trades in some countries.
+  licence_note: Gas work is separately licensed in many places.
+  sources:
+  - title: 'O*NET OnLine: Plumbers, Pipefitters, and Steamfitters'
+    url: https://www.onetonline.org/link/summary/47-2152.00
+- id: welding
+  tags: [welding]
+  aliases: [welder]
+  gated: true
+  summary: Welders train at a trade school or apprenticeship and certify for specific processes.
+  ladder:
+  - step: Vocational course or apprenticeship
+  - step: Welding certification
+    detail: Per process and material.
+  naming_notes:
+  - Certifications follow different standards, such as AWS or ISO.
+  licence_note: Welding needs protective equipment and supervised practice.
+  sources:
+  - title: 'O*NET OnLine: Welders, Cutters, Solderers, and Brazers'
+    url: https://www.onetonline.org/link/summary/51-4121.00
+- id: carpentry
+  tags: [carpentry]
+  aliases: [carpenter, joinery]
+  gated: false
+  summary: No degree is needed; most carpenters learn on the job or through an apprenticeship.
+  ladder:
+  - step: Apprenticeship
+    detail: Or a vocational course plus work experience.
+  naming_notes:
+  - Joiner and carpenter are distinct trades in the UK.
+  sources:
+  - title: 'O*NET OnLine: Carpenters'
+    url: https://www.onetonline.org/link/summary/47-2031.00
+- id: computer-science
+  tags: [computer science]
+  aliases: [computing, software engineering, software development]
+  gated: false
+  summary: No licence is needed, though many employers ask for a degree.
+  ladder:
+  - step: Diploma or associate degree
+  - step: Bachelor's degree
+    detail: Computer science or software engineering.
+  - step: Master's degree
+    detail: Optional, for specialisation.
+  naming_notes:
+  - Software engineer is a protected title in a few places, such as parts of Canada.
+  sources:
+  - title: 'O*NET OnLine: Software Developers'
+    url: https://www.onetonline.org/link/summary/15-1252.00

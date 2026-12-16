@@ -45,9 +45,11 @@ class Settings(BaseSettings):
     # 429s using Groq's retry-after header; this sets how many times.
     groq_max_retries: int = 8
 
-    # Max concurrent LLM calls when generating a roadmap's knowledge base.
-    # Keep this low on Groq's free tier to stay under its rate limit.
-    kb_concurrency: int = 1
+    # Daily housekeeping (cache warming, link checks, expiry) inside the API process.
+    run_jobs: bool = True
+
+    # Sent to Wikipedia in the User-Agent, as Wikimedia asks. A URL or email; set your own if you prefer.
+    wikipedia_contact: str = "https://github.com/xK3yx/itera"
 
     # YouTube
     youtube_api_key: str = ""

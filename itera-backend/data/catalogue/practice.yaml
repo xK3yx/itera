@@ -1,0 +1,55 @@
+# Free places to practise (at least a free tier with real exercises). Picked by tags that appear in the
+# request or a step title.
+platforms:
+  - id: exercism-python
+    name: Exercism Python track
+    url: https://exercism.org/tracks/python
+    tags: [python, programming]
+  - id: exercism-c
+    name: Exercism C track
+    url: https://exercism.org/tracks/c
+    tags: [c programming]
+  - id: exercism-javascript
+    name: Exercism JavaScript track
+    url: https://exercism.org/tracks/javascript
+    tags: [javascript]
+  - id: frontend-mentor
+    name: Frontend Mentor challenges
+    url: https://www.frontendmentor.io/challenges
+    tags: [html, css, web development]
+  - id: codewars
+    name: Codewars
+    url: https://www.codewars.com/
+    tags: [programming, algorithms]
+  - id: freecodecamp-data-analysis
+    name: freeCodeCamp Data Analysis with Python
+    url: https://www.freecodecamp.org/learn/data-analysis-with-python/
+    tags: [data analyst, data analysis, data science, pandas]
+  - id: sqlbolt
+    name: SQLBolt interactive lessons
+    url: https://sqlbolt.com/
+    tags: [sql]
+  - id: project-euler
+    name: Project Euler
+    url: https://projecteuler.net/archives
+    tags: [maths, algorithms]
+  - id: khan-calculus
+    name: Khan Academy Calculus
+    url: https://www.khanacademy.org/math/calculus-1
+    tags: [calculus, derivatives, integrals]
+  - id: khan-linear-algebra
+    name: Khan Academy Linear Algebra
+    url: https://www.khanacademy.org/math/linear-algebra
+    tags: [linear algebra, matrices]
+  - id: khan-statistics
+    name: Khan Academy Statistics and Probability
+    url: https://www.khanacademy.org/math/statistics-probability
+    tags: [statistics, probability]
+  - id: khan-physics
+    name: Khan Academy Physics
+    url: https://www.khanacademy.org/science/physics
+    tags: [physics, mechanics]
+  - id: musictheory-exercises
+    name: musictheory.net exercises
+    url: https://www.musictheory.net/exercises
+    tags: [music theory, music]

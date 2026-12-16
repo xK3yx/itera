@@ -20,7 +20,6 @@ class Session(Base):
     # Relationships
     user = relationship("User", back_populates="sessions")
     messages = relationship("Message", back_populates="session", cascade="all, delete-orphan")
-    roadmap = relationship("Roadmap", back_populates="session", uselist=False, cascade="all, delete-orphan")
 
     def __repr__(self):
         return f"<Session {self.id}>"

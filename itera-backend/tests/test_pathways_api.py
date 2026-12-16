@@ -1,0 +1,380 @@
+import asyncio
+import logging
+from pathlib import Path
+
+import httpx
+import pytest
+import pytest_asyncio
+from sqlalchemy import event, func, select
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.catalogue.sync import sync_catalogue
+from app.database import Base, get_db
+from app.main import app
+from app.models.pathway import Pathway, PathwayStep
+from app.pathways import generated, service
+from tests.conftest import register
+
+pytestmark = pytest.mark.asyncio
+
+FIXTURE = Path(__file__).parent / "fixtures" / "catalogue_small.yaml"
+BOOK = {"key": "/works/OL1W", "title": "Automate the Boring Stuff with Python", "author_name": ["Al Sweigart"]}
+
+
+class Web:
+    """The outside world: every link is alive; Open Library can be held back."""
+
+    def __init__(self):
+        self.library_open = asyncio.Event()
+        self.library_open.set()
+        self.library_calls = 0
+
+    async def handle(self, request):
+        if request.url.host == "openlibrary.org":
+            self.library_calls += 1
+            await self.library_open.wait()
+            return httpx.Response(200, json={"docs": [BOOK]})
+        return httpx.Response(200)
+
+    def client(self):
+        return httpx.AsyncClient(transport=httpx.MockTransport(self.handle))
+
+
+class Env:
+    def __init__(self, client, web, llm, factory):
+        self.client, self.web, self.llm, self.factory = client, web, llm, factory
+
+
+async def _finish():
+    await asyncio.wait_for(asyncio.gather(*list(service.tasks)), 5)
+
+
+@pytest_asyncio.fixture
+async def env(tmp_path, monkeypatch):
+    # A file database: the background build needs its own connection.
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'api.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    factory = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async with factory() as db:
+        await sync_catalogue(db, FIXTURE)
+
+    async def override():
+        async with factory() as db:
+            yield db
+            await db.commit()
+
+    web = Web()
+    llm = {"on": True}
+
+    async def available():
+        return llm["on"]
+
+    async def no_choice(skill, candidates):
+        return None
+
+    async def outline_reply(messages, **kwargs):
+        return {"title": "Watercolour", "steps": [
+            {"title": f"Topic {n}", "goal": "Paint", "hours": 3, "key_points": ["a", "b", "c"],
+             "reading_titles": []} for n in range(1, 7)]}
+
+    async def no_books(skill):
+        return []
+
+    monkeypatch.setattr(service, "session_factory", factory)
+    monkeypatch.setattr(service, "new_client", web.client)
+    monkeypatch.setattr(service, "llm_available", available)
+    monkeypatch.setattr(service, "llm_choose_course", no_choice)
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", outline_reply)
+    monkeypatch.setattr(generated, "llm_propose_books", no_books)
+    app.dependency_overrides[get_db] = override
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+        yield Env(client, web, llm, factory)
+    web.library_open.set()
+    await _finish()
+    app.dependency_overrides.clear()
+    await engine.dispose()
+
+
+async def _create(env, text="python", headers=None, **body):
+    res = await env.client.post("/api/pathways/", json={"text": text, **body}, headers=headers or {})
+    assert res.status_code == 201, res.text
+    return res.json()["id"]
+
+
+async def _built(env, text="python", headers=None, **body):
+    pid = await _create(env, text, headers, **body)
+    await _finish()
+    return pid
+
+
+async def _get(env, pid, headers=None):
+    res = await env.client.get(f"/api/pathways/{pid}", headers=headers or {})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+async def _next(events):
+    return await asyncio.wait_for(anext(events), 3)
+
+
+async def _types(pid):
+    return [e["type"] async for e in service.event_stream(pid) if e]
+
+
+async def _two_users(env):
+    return (await register(env.client, "a@example.com", "alice"),
+            await register(env.client, "b@example.com", "bob"))
+
+
+async def test_anonymous_create_then_read(env):
+    pid = await _built(env)
+    data = await _get(env, pid)
+    assert len(pid) == 22
+    assert (data["status"], data["kind"], data["course_id"], data["owned_by_me"]) == (
+        "ready", "anchored", "cs50p", False)
+    assert [s["position"] for s in data["steps"]] == [1, 2, 3]
+    assert data["budget_note"] is None
+    assert "request" not in data  # the background stays private
+
+
+async def test_budget_note_is_returned(env):
+    data = await _get(env, await _built(env, weeks=1, hours_per_week=5))
+    assert data["budget_note"].startswith("This plan needs about 5 weeks")
+
+
+async def test_stream_after_ready_sends_everything_then_closes(env):
+    pid = await _built(env)
+    assert await _types(pid) == ["step", "step", "step", "books", "done"]
+    res = await env.client.get(f"/api/pathways/{pid}/stream")
+    assert res.headers["content-type"].startswith("text/event-stream")
+    assert res.text.count("event: step\n") == 3 and res.text.rstrip().endswith('data: {"type": "done"}')
+
+
+async def test_stream_during_a_build_yields_live_steps(env, monkeypatch):
+    release = asyncio.Event()
+    real = generated.fill_step
+
+    async def held(step, *args, **kwargs):
+        if step["title"] == "Topic 3":
+            await release.wait()
+        return await real(step, *args, **kwargs)
+
+    monkeypatch.setattr(generated, "fill_step", held)
+    pid = await _create(env, "watercolour")
+    events = service.event_stream(pid)
+    first = [await _next(events), await _next(events)]
+    assert [e["step"]["position"] for e in first] == [1, 2]
+    assert (await _get(env, pid))["status"] == "building"
+    release.set()
+    rest = [e async for e in events]
+    assert [e["step"]["position"] for e in rest if e["type"] == "step"] == [3, 4, 5, 6]
+    assert rest[-1] == {"type": "done"}
+    data = await _get(env, pid)
+    assert (data["title"], data["kind"], data["status"]) == ("Watercolour", "generated", "ready")
+
+
+async def test_uncached_books_arrive_after_the_pathway_is_ready(env):
+    env.web.library_open.clear()
+    pid = await _create(env)
+    events = service.event_stream(pid)
+    assert [(await _next(events))["type"] for _ in range(3)] == ["step", "step", "step"]
+    data = await _get(env, pid)
+    assert (data["status"], data["books"], data["books_pending"]) == ("ready", [], True)
+    env.web.library_open.set()
+    books_event, done = await _next(events), await _next(events)
+    assert books_event["type"] == "books" and done["type"] == "done"
+    assert books_event["books"][0]["work_key"] == "/works/OL1W" and "2" in books_event["step_books"]
+    await _finish()
+    data = await _get(env, pid)
+    assert data["books_pending"] is False and data["books"][0]["work_key"] == "/works/OL1W"
+    assert data["steps"][1]["book"]["chapter_note"]
+
+
+async def test_cached_books_are_saved_with_the_steps(env):
+    await _built(env)
+    calls = env.web.library_calls
+    env.web.library_open.clear()  # any lookup would now hang
+    data = await _get(env, await _built(env))
+    assert data["books"] and data["steps"][1]["book"] and data["books_pending"] is False
+    assert env.web.library_calls == calls
+
+
+async def test_a_failed_book_lookup_leaves_the_pathway_ready(env, monkeypatch):
+    async def broken(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(service, "find_books", broken)
+    pid = await _built(env)
+    assert (await _get(env, pid))["status"] == "ready"
+    assert await _types(pid) == ["step", "step", "step", "done"]
+
+
+async def test_no_llm_and_an_unknown_skill_is_a_503(env):
+    env.llm["on"] = False
+    res = await env.client.post("/api/pathways/", json={"text": "knitting"})
+    assert res.status_code == 503
+    assert res.json()["detail"] == (
+        '"knitting" isn\'t in the course catalogue yet, and AI pathways need GROQ_API_KEY or a local Ollama. '
+        "Add one to .env and restart.")
+    assert (await _get(env, await _built(env, "python")))["status"] == "ready"
+
+
+@pytest.mark.parametrize("body", [{"text": "a"}, {"text": "   "}, {"text": "python", "weeks": 105},
+                                  {"text": "python", "hours_per_week": 61}])
+async def test_bad_requests_are_rejected(env, body):
+    assert (await env.client.post("/api/pathways/", json=body)).status_code == 422
+
+
+async def test_a_failed_build_leaves_no_steps(env, monkeypatch):
+    real = generated.fill_step
+
+    async def explode(step, *args, **kwargs):
+        if step["title"] == "Topic 3":
+            raise RuntimeError("password=hunter2")
+        return await real(step, *args, **kwargs)
+
+    monkeypatch.setattr(generated, "fill_step", explode)
+    pid = await _built(env, "watercolour")
+    data = await _get(env, pid)
+    assert data["status"] == "failed" and data["steps"] == []
+    assert "hunter2" not in data["error"]
+    assert await _types(pid) == ["failed"]
+
+
+async def test_claim_sets_the_owner_once(env):
+    pid = await _built(env)
+    alice, bob = await _two_users(env)
+    res = await env.client.post("/api/pathways/claim", json={"ids": [pid, "missing"]}, headers=alice)
+    assert res.json() == {"claimed": [pid]}
+    again = await env.client.post("/api/pathways/claim", json={"ids": [pid]}, headers=bob)
+    assert again.json() == {"claimed": []}
+    assert (await _get(env, pid, alice))["owned_by_me"] is True
+    listed = (await env.client.get("/api/pathways/", headers=alice)).json()
+    assert [(p["id"], p["step_count"], p["status"]) for p in listed] == [(pid, 3, "ready")]
+    assert (await env.client.get("/api/pathways/", headers=bob)).json() == []
+
+
+async def test_track_makes_an_independent_copy(env):
+    alice, bob = await _two_users(env)
+    pid = await _built(env, headers=alice)
+    assert (await env.client.post(f"/api/pathways/{pid}/track", headers=alice)).status_code == 409
+    res = await env.client.post(f"/api/pathways/{pid}/track", headers=bob)
+    assert res.status_code == 201, res.text
+    copy = res.json()["id"]
+    assert (await env.client.delete(f"/api/pathways/{pid}", headers=alice)).status_code == 204
+    data = await _get(env, copy, bob)
+    assert data["owned_by_me"] and data["source_pathway_id"] == pid
+    assert len(data["steps"]) == 3 and data["books"]
+    async with env.factory() as db:
+        assert (await db.execute(select(func.count()).select_from(PathwayStep))).scalar() == 3
+
+
+async def test_only_the_owner_may_delete(env):
+    alice, bob = await _two_users(env)
+    pid = await _built(env, headers=alice)
+    assert (await env.client.delete(f"/api/pathways/{pid}", headers=bob)).status_code == 404
+    assert (await env.client.delete(f"/api/pathways/{pid}")).status_code in (401, 403)
+    assert (await env.client.delete(f"/api/pathways/{pid}", headers=alice)).status_code == 204
+    assert (await env.client.get(f"/api/pathways/{pid}")).status_code == 404
+
+
+async def test_unknown_pathway_is_404(env):
+    assert (await env.client.get("/api/pathways/nope/stream")).status_code == 404
+
+
+def test_httpx_does_not_log_request_urls():
+    """Request URLs carry the YouTube API key."""
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+
+
+async def test_what_the_learner_knows_is_saved_as_background(env):
+    pid = await _built(env, "python, I know Excel")
+    async with env.factory() as db:
+        saved = await db.get(Pathway, pid)
+    assert saved.kind == "anchored" and saved.skill == "python"
+    assert saved.request["text"] == "python" and saved.request["background"] == "I know Excel"
+
+
+async def test_the_model_can_fall_back_to_the_full_text(env, monkeypatch):
+    """The rest ("something fun") matches nothing, so the whole request is matched and kept."""
+    async def choose(skill, candidates):
+        return candidates[0].id if "python" in skill else None
+
+    monkeypatch.setattr(service, "llm_choose_course", choose)
+    pid = await _built(env, "something fun, I know python")
+    async with env.factory() as db:
+        saved = await db.get(Pathway, pid)
+    assert saved.kind == "anchored" and saved.status == "ready"
+    assert saved.skill == "something fun i know python"
+    assert saved.request["text"] == "something fun, I know python"
+
+
+async def test_no_connection_is_held_while_the_outline_is_written(env, monkeypatch):
+    """The outline call can wait on rate limits for a long time; the pool is small."""
+    out, held = 0, []
+
+    def took(*_):
+        nonlocal out
+        out += 1
+
+    def gave_back(*_):
+        nonlocal out
+        out -= 1
+
+    pool = env.factory.kw["bind"].sync_engine
+    event.listen(pool, "checkout", took)
+    event.listen(pool, "checkin", gave_back)
+    outline = generated.tracked_llm_call_with_json_retry
+
+    async def watch(messages, **kwargs):
+        held.append(out)
+        return await outline(messages, **kwargs)
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", watch)
+    await _built(env, "watercolour")
+    assert held == [0]
+
+
+async def test_only_a_few_generated_pathways_build_at_once(env, monkeypatch):
+    running, most = 0, 0
+    outline = generated.tracked_llm_call_with_json_retry
+
+    async def slow(messages, **kwargs):
+        nonlocal running, most
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.2)
+        running -= 1
+        return await outline(messages, **kwargs)
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", slow)
+    for n in range(service.GENERATING_AT_ONCE + 3):
+        await _create(env, f"watercolour {n}")
+    anchored = await _create(env, "python")
+    await asyncio.sleep(0.1)
+    assert (await env.client.get(f"/api/pathways/{anchored}")).json()["status"] == "ready"  # never queued
+    await _finish()
+    assert most == service.GENERATING_AT_ONCE
+
+
+async def test_a_failure_is_recorded_even_if_the_database_hiccups(env, monkeypatch):
+    async def broken(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    calls = 0
+
+    def factory():
+        nonlocal calls
+        calls += 1
+        if calls == 2:  # the first attempt to record the failure
+            raise OSError("connection refused")
+        return env.factory()
+
+    monkeypatch.setattr(service, "_run", broken)
+    monkeypatch.setattr(service, "session_factory", factory)
+    monkeypatch.setattr(service, "FAIL_RETRY_S", 0)
+    pid = await _built(env)
+    saved = (await env.client.get(f"/api/pathways/{pid}")).json()
+    assert saved["status"] == "failed" and saved["error"] == service.FAILED_MESSAGE

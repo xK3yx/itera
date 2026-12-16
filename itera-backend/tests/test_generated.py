@@ -1,0 +1,483 @@
+import asyncio
+from pathlib import Path
+
+import httpx
+import pytest
+
+from app.models.catalogue import Course, CourseUnit
+from app.pathways import books, generated, wikipedia
+from app.pathways.generated import OutlineError, build_generated, fill_step, outline
+
+pytestmark = pytest.mark.asyncio
+
+PLATFORMS = [{"id": "ex", "name": "Exercism", "url": "https://exercism.org/tracks/python", "tags": ["python"]}]
+
+
+def _step(title, hours=5, titles=()):
+    return {"title": title, "goal": f"Understand {title}", "hours": hours,
+            "key_points": ["one", "two", "three"], "reading_titles": list(titles)}
+
+
+def _outline(titles=None, hours=5, title="A plan"):
+    titles = titles or [f"Topic {n}" for n in range(1, 7)]
+    return {"title": title, "steps": [_step(t, hours) for t in titles]}
+
+
+class FakeLLM:
+    def __init__(self, *replies):
+        self.replies, self.calls = list(replies), []
+
+    async def __call__(self, messages, **kwargs):
+        self.calls.append((messages, kwargs))
+        reply = self.replies[min(len(self.calls), len(self.replies)) - 1]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    def text(self, call=0):
+        return " ".join(m["content"] for m in self.calls[call][0])
+
+
+@pytest.fixture
+def llm(monkeypatch):
+    def install(*replies):
+        fake = FakeLLM(*replies)
+        monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", fake)
+        return fake
+
+    async def no_books(skill):
+        return []
+
+    monkeypatch.setattr(generated, "llm_propose_books", no_books)
+    return install
+
+
+def _client(dead=()):
+    return httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: httpx.Response(404 if str(r.url) in dead else 200)))
+
+
+async def _build(db, request, courses=(), units=None, dead=(), yt_key=None, on_step=None):
+    order = []
+
+    async def record(position, step):
+        order.append(position)
+
+    async with _client(dead) as client:
+        draft = await build_generated(request["text"], request, list(courses), units or {}, client, db, yt_key,
+                                      on_step or record, platforms=PLATFORMS)
+    return draft, order
+
+
+async def test_a_valid_outline_keeps_its_order(db_session, llm):
+    fake = llm(_outline(title="Watercolour"))
+    draft, order = await _build(db_session, {"text": "watercolour painting"})
+    assert (draft.kind, draft.title, draft.course_id) == ("generated", "Watercolour", None)
+    assert [s.title for s in draft.steps] == [f"Topic {n}" for n in range(1, 7)]
+    assert order == [1, 2, 3, 4, 5, 6]
+    assert len(fake.calls) == 1 and fake.calls[0][1]["call_type"] == "pathway_outline"
+
+
+@pytest.mark.parametrize("bad", [
+    {"title": "x", "steps": [_step("a"), _step("b")]},
+    ValueError("LLM failed to produce valid JSON"),
+    {"title": "x", "steps": [_step(str(n)) | {"key_points": ["one"]} for n in range(6)]},
+])
+async def test_a_bad_outline_is_retried_once_then_fails(llm, bad):
+    fake = llm(bad)
+    with pytest.raises(OutlineError):
+        await outline("watercolour", {"text": "watercolour"})
+    assert len(fake.calls) == 2
+
+
+async def test_the_prompt_carries_background_and_goal(llm):
+    fake = llm(_outline())
+    request = {"text": "cybersecurity engineer using Python",
+               "background": "I work as a backend developer (Django, SQL)", "goal": "move into appsec"}
+    await outline(request["text"], request)
+    prompt = fake.text()
+    assert "I work as a backend developer (Django, SQL)" in prompt and "move into appsec" in prompt
+    assert "leave out what the background already covers" in prompt.lower()
+
+
+DRIFT = [f"Topic {n}" for n in range(1, 7)]
+
+
+@pytest.mark.parametrize("bad_title", ["Input Validation in C", "Secure Coding Practices for C", "Rust ownership"])
+async def test_a_step_in_another_language_is_retried_then_dropped(llm, bad_title):
+    fake = llm(_outline(DRIFT + [bad_title]))
+    result = await outline("python security", {"text": "python security"})
+    assert [s["title"] for s in result["steps"]] == DRIFT
+    assert len(fake.calls) == 2 and bad_title in fake.text(1)
+
+
+async def test_too_few_steps_after_dropping_fails(llm):
+    llm(_outline(DRIFT[:5] + ["Input Validation in C"]))
+    with pytest.raises(OutlineError):
+        await outline("python security", {"text": "python security"})
+
+
+@pytest.mark.parametrize("request_data, title", [
+    ({"text": "C++ game engines"}, "Memory management in C++"),
+    ({"text": "embedded work", "background": "I know C"}, "Pointers in C"),
+    ({"text": "data analyst"}, "SQL for analysts"),  # no language named: nothing to drift from
+])
+async def test_the_named_language_is_kept(llm, request_data, title):
+    fake = llm(_outline(DRIFT + [title]))
+    result = await outline(request_data["text"], request_data)
+    assert result["steps"][-1]["title"] == title and len(fake.calls) == 1
+
+
+BUDGET = {"text": "data analyst", "weeks": 26, "hours_per_week": 5}
+
+
+@pytest.mark.parametrize("hours, calls, note", [
+    ([158, 158], 2, "This plan needs about 32 weeks at your pace, 6 more than you asked for."),
+    ([158, 120], 2, None),
+    ([140], 1, None),  # within 10 % of 130
+])
+async def test_the_time_budget(db_session, llm, hours, calls, note):
+    fake = llm(*[{"title": "t", "steps": [_step(f"Topic {n}", h / 8) for n in range(8)]} for h in hours])
+    draft, _ = await _build(db_session, BUDGET)
+    assert len(fake.calls) == calls and draft.budget_note == note
+    assert "130" in fake.text(0)
+    if calls == 2:
+        assert "158" in fake.text(1) and "130" in fake.text(1)
+
+
+def _wiki(results, asked=None, dead=()):
+    """A client whose Wikipedia search answers from {query: top title}; other URLs are link checks."""
+    def handler(request):
+        if request.url.host == "en.wikipedia.org" and request.url.path == "/w/api.php":
+            if asked is not None:
+                asked.append(request)
+            query = request.url.params["gsrsearch"]
+            top = results(query) if callable(results) else results.get(query)
+            if not top:
+                return httpx.Response(200, json={"batchcomplete": True})
+            page = dict(top) if isinstance(top, dict) else {"title": top}
+            if "categories" in page:
+                page["categories"] = [{"title": f"Category:{c}"} for c in page["categories"]]
+            return httpx.Response(200, json={"query": {"pages": [page]}})
+        return httpx.Response(404 if str(request.url) in dead else 200)
+
+    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
+
+
+async def _fill(db, step, client, skill="watercolour painting"):
+    async with client:
+        return await fill_step(step, skill, [], {}, client, db, None, platforms=PLATFORMS)
+
+
+WATERCOLOUR = "https://en.wikipedia.org/wiki/Watercolor_painting"
+
+
+async def test_a_step_without_videos_gets_a_wikipedia_reading(db_session):
+    asked = []
+    step = _step("Washes and gradients", titles=["Watercolour painting"])
+    draft = await _fill(db_session, step, _wiki({"Watercolour painting": "Watercolor painting"}, asked))
+    assert draft.resources == [
+        {"kind": "reading", "title": "Watercolor painting", "url": WATERCOLOUR, "source": "Wikipedia"}]
+    assert "Itera" in asked[0].headers["user-agent"]
+    assert asked[0].extensions["timeout"]["read"] == 5.0
+
+
+async def test_a_result_matching_the_step_title_is_accepted(db_session):
+    step = _step("Colour Theory", titles=["Chromatics for artists"])
+    draft = await _fill(db_session, step, _wiki({"Chromatics for artists": "Color theory"}))
+    assert [r["title"] for r in draft.resources] == ["Color theory"]
+
+
+async def test_a_disambiguation_suffix_does_not_block_a_match(db_session):
+    step = _step("Basics", titles=["Glazing"])
+    draft = await _fill(db_session, step, _wiki({"Glazing": "Glaze (painting technique)"}))
+    assert draft.resources == []  # "glazing" and "glaze" are not close enough
+    draft = await _fill(db_session, _step("Basics", titles=["Wash"]), _wiki({"Wash": "Wash (visual arts)"}))
+    assert [r["url"] for r in draft.resources] == ["https://en.wikipedia.org/wiki/Wash_%28visual_arts%29"]
+
+
+async def test_a_search_result_about_something_else_is_rejected(db_session):
+    step = _step("Washes and gradients", titles=["Wet-on-wet technique"])
+    draft = await _fill(db_session, step, _wiki({"Wet-on-wet technique": "Waterloo Bridge"}))
+    assert draft.resources == []
+
+
+async def test_a_title_that_only_repeats_a_word_is_rejected(db_session):
+    step = _step("Washes and gradients", titles=["Wet on wet"])  # the live run got the band "Wet Wet Wet"
+    draft = await _fill(db_session, step, _wiki({"Wet on wet": "Wet Wet Wet"}))
+    assert draft.resources == []
+
+
+async def test_wikipedia_is_asked_one_thing_at_a_time(db_session, llm):
+    reply = _outline()
+    for step in reply["steps"]:
+        step["reading_titles"] = [step["title"], f"More {step['title']}"]
+    llm(reply)
+    running, most = 0, 0
+
+    async def handler(request):
+        nonlocal running, most
+        if request.url.path != "/w/api.php":
+            return httpx.Response(200)
+        running += 1
+        most = max(most, running)
+        await asyncio.sleep(0.2)
+        running -= 1
+        return httpx.Response(200, json={"query": {"search": []}})
+
+    async def on_step(position, step):
+        pass
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        await build_generated("art", {"text": "art"}, [], {}, client, db_session, None, on_step, platforms=[])
+    assert most == 1  # Wikipedia answers 429 to parallel anonymous requests
+
+
+async def test_a_hanging_wikipedia_holds_a_step_only_for_the_timeout(db_session, monkeypatch):
+    async def handler(request):
+        await asyncio.sleep(5)
+        return httpx.Response(200)
+
+    monkeypatch.setattr(wikipedia, "TIMEOUT_S", 0.05)
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    draft = await asyncio.wait_for(_fill(db_session, _step("Washes", titles=["A", "B"]), client), 2)
+    assert draft.resources == []
+
+
+async def test_a_shorter_article_name_inside_the_suggestion_is_accepted(db_session):
+    step = _step("Liability basics", titles=["Tort law"])
+    draft = await _fill(db_session, step, _wiki({"Tort law": {"title": "Tort", "description": "Civil wrong"}}))
+    assert [r["title"] for r in draft.resources] == ["Tort"]
+
+
+@pytest.mark.parametrize("title, suggested", [
+    ("Wet Wet Wet", "Wet on wet"),          # a repeated word is not inside the suggestion
+    ("Value (ethics)", "Value in art"),     # the suffix says it is another subject
+])
+async def test_a_subset_must_really_be_inside_the_suggestion(db_session, title, suggested):
+    draft = await _fill(db_session, _step("Basics", titles=[suggested]), _wiki({suggested: title}))
+    assert draft.resources == []
+
+
+@pytest.mark.parametrize("page", [
+    {"title": "Wet Wet Wet", "description": "Scottish pop rock band"},
+    {"title": "Negative space", "description": "2004 studio album by Someone"},
+    {"title": "Negative space", "description": "2003 single by Someone"},
+    {"title": "Negative space", "description": "1999 film directed by Someone"},
+    {"title": "Negative space", "description": "American television series"},
+    {"title": "Negative space", "description": "Topics referred to by the same term"},
+    {"title": "Negative space", "pageprops": {"disambiguation": ""}},
+    {"title": "Negative space", "description": "English painter", "categories": ["1775 births", "1851 deaths"]},
+    {"title": "Negative space", "description": "English painter", "categories": ["Living people"]},
+])
+async def test_works_bands_people_and_disambiguations_are_rejected(db_session, page):
+    step = _step("Negative space", titles=[page["title"]])
+    draft = await _fill(db_session, step, _wiki({page["title"]: page}))
+    assert draft.resources == []
+
+
+@pytest.mark.parametrize("description", [
+    "Technique used in film", "Part of the process of film", "Group of musicians playing for a march",
+    "Art movement (1860 to 1890)", "Range of radio frequencies",
+])
+async def test_an_article_that_only_mentions_such_a_word_is_kept(db_session, description):
+    page = {"title": "Negative space", "description": description, "categories": ["Composition in visual art"]}
+    draft = await _fill(db_session, _step("Basics", titles=["Negative space"]), _wiki({"Negative space": page}))
+    assert [r["title"] for r in draft.resources] == ["Negative space"]
+
+
+@pytest.mark.parametrize("failure", ["timeout", 429, "junk"])
+async def test_a_wikipedia_failure_still_builds_the_step(db_session, failure):
+    searches = []
+
+    def handler(request):
+        if request.url.path != "/w/api.php":
+            return httpx.Response(200)
+        searches.append(1)
+        if failure == "timeout":
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(429) if failure == 429 else httpx.Response(200, text="<html>")
+
+    for _ in range(2):
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        draft = await _fill(db_session, _step("Python washes", titles=["Washes"]), client)
+        assert draft.title == "Python washes"
+        assert [r["url"] for r in draft.resources] == [PLATFORMS[0]["url"]]
+    assert len(searches) == 2  # a failure is not remembered
+
+
+async def test_searches_are_cached(db_session):
+    asked = []
+    for _ in range(2):
+        draft = await _fill(db_session, _step("Washes", titles=["Watercolour painting", "Nothing here"]),
+                            _wiki({"Watercolour painting": "Watercolor painting"}, asked))
+        assert [r["url"] for r in draft.resources] == [WATERCOLOUR]
+    assert len(asked) == 2  # one per title, including the one that found nothing
+
+
+async def test_a_dead_article_is_dropped(db_session):
+    step = _step("Washes", titles=["Watercolour painting"])
+    draft = await _fill(db_session, step,
+                        _wiki({"Watercolour painting": "Watercolor painting"}, dead=(WATERCOLOUR,)))
+    assert draft.resources == []
+
+
+async def test_no_step_stores_a_model_written_url(db_session, llm):
+    reply = _outline()
+    for step in reply["steps"]:
+        step["reading_titles"] = ["https://made.up.example/a", "www.made-up.example", step["title"]]
+        step["reading_links"] = [{"title": "Invented", "url": "https://made.up.example/b"}]
+    llm(reply)
+    asked = []
+    async with _wiki(lambda query: query, asked) as client:
+        async def on_step(position, step):
+            pass
+
+        draft = await build_generated("watercolour", {"text": "watercolour"}, [], {}, client, db_session, None,
+                                      on_step, platforms=PLATFORMS)
+    urls = [r["url"] for s in draft.steps for r in s.resources]
+    assert urls == [f"https://en.wikipedia.org/wiki/Topic_{n}" for n in range(1, 7)]
+    assert not any("made" in request.url.params["gsrsearch"] for request in asked)
+
+
+async def test_the_prompt_asks_for_titles_not_links(llm):
+    fake = llm(_outline())
+    await outline("watercolour", {"text": "watercolour"})
+    prompt = fake.text()
+    assert "reading_titles" in prompt and "reading_links" not in prompt and "https://" not in prompt
+
+
+async def test_a_youtube_error_still_builds_the_step(db_session, monkeypatch):
+    async def quota(*args):
+        raise RuntimeError("YouTube search returned 403")
+
+    monkeypatch.setattr(generated, "find_youtube", quota)
+    async with _client() as client:
+        draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
+                                platforms=PLATFORMS)
+    assert draft.title == "Washes" and draft.resources == []
+
+
+async def test_one_video_is_added_and_cached(db_session, monkeypatch):
+    searches = []
+
+    async def find(client, key, query, language):
+        searches.append(query)
+        return [{"title": "Washes course", "url": "https://www.youtube.com/watch?v=abc", "channel": "Art"},
+                {"title": "Second", "url": "https://www.youtube.com/watch?v=def", "channel": "Art"}]
+
+    monkeypatch.setattr(generated, "find_youtube", find)
+    async with _client() as client:
+        for _ in range(2):
+            draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
+                                    platforms=PLATFORMS)
+    assert [r["kind"] for r in draft.resources] == ["video"]
+    assert len(searches) == 1 and "watercolour" in searches[0]
+
+
+async def test_a_matching_catalogue_unit_supplies_its_material(db_session):
+    course = Course(id="cs50p", title="CS50P", institution="Harvard", tags=["python"])
+    unit = CourseUnit(position=1, title="File I/O", url="https://c.example/io",
+                      problem_sets=[{"name": "Lines", "url": "https://c.example/lines"}])
+    async with _client() as client:
+        draft = await fill_step(_step("File I/O"), "python scripting", [course], {"cs50p": [unit]}, client,
+                                db_session, None, platforms=[])
+    assert draft.resources == [{"kind": "lecture", "title": "File I/O", "url": "https://c.example/io",
+                                "source": "Harvard"}]
+    assert draft.problem_sets == unit.problem_sets
+
+
+async def test_steps_are_handed_over_in_order(db_session, llm, monkeypatch):
+    llm(_outline())
+    real = generated.fill_step
+
+    async def slow_first(step, *args, **kwargs):
+        if step["title"] == "Topic 1":
+            await asyncio.sleep(0.05)
+        return await real(step, *args, **kwargs)
+
+    monkeypatch.setattr(generated, "fill_step", slow_first)
+    _, order = await _build(db_session, {"text": "watercolour"})
+    assert order == [1, 2, 3, 4, 5, 6]
+
+
+async def test_a_url_appears_once_and_practice_on_one_step(db_session, llm):
+    reply = _outline()
+    for step in reply["steps"][:2]:
+        step["reading_titles"] = ["Tutorial", "Tutorial"]
+    llm(reply)
+    async with _wiki({"Tutorial": "Tutorial"}) as client:
+        async def on_step(position, step):
+            pass
+
+        reply["steps"][0]["title"] = reply["steps"][1]["title"] = "Tutorial"
+        draft = await build_generated("python", {"text": "python"}, [], {}, client, db_session, None, on_step,
+                                      platforms=PLATFORMS)
+    urls = [r["url"] for s in draft.steps for r in s.resources]
+    assert urls == ["https://en.wikipedia.org/wiki/Tutorial", PLATFORMS[0]["url"]]
+
+
+async def test_books_are_proposed_for_the_skill(db_session, llm, monkeypatch):
+    llm(_outline())
+    seen = []
+
+    async def find(skill, readings, client, db, propose, **kwargs):
+        seen.append((skill, readings, propose))
+        return [{"work_key": "/works/OL1W"}]
+
+    monkeypatch.setattr(generated, "find_books", find)
+    draft, _ = await _build(db_session, {"text": "watercolour"})
+    assert draft.books == [{"work_key": "/works/OL1W"}]
+    assert seen[0][0] == "watercolour" and seen[0][2] is generated.llm_propose_books
+
+
+async def test_rules_that_do_not_apply_are_left_out_of_the_prompt(llm):
+    # With nothing to leave out and no language named, these rules made the real model return no steps.
+    fake = llm(_outline())
+    await outline("watercolour", {"text": "watercolour painting"})
+    prompt = fake.text().lower()
+    assert "background" not in prompt and "programming language" not in prompt
+
+
+async def test_the_language_rule_is_there_when_one_is_named(llm):
+    fake = llm(_outline())
+    await outline("python", {"text": "python"})
+    assert "only programming languages the learner named" in fake.text().lower()
+
+
+async def test_a_slow_video_lookup_does_not_hold_the_step(db_session, monkeypatch):
+    async def slow(*args):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(generated, "find_youtube", slow)
+    monkeypatch.setattr(generated, "VIDEO_TIMEOUT_S", 0.05)
+    async with _client() as client:
+        draft = await asyncio.wait_for(
+            fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key", platforms=PLATFORMS), 2)
+    assert draft.resources == []
+
+
+@pytest.mark.parametrize("contact, expected", [
+    (None, "https://github.com/xK3yx/itera"),
+    ("ops@school.example", "ops@school.example"),
+])
+async def test_wikipedia_is_told_who_is_asking(db_session, monkeypatch, contact, expected):
+    """Wikimedia allows 10 requests a minute without a contact and 200 with one."""
+    if contact:
+        monkeypatch.setattr(wikipedia.get_settings(), "wikipedia_contact", contact)
+    asked = []
+    await _fill(db_session, _step("Washes", titles=["Wash"]), _wiki({"Wash": "Wash"}, asked))
+    agent = asked[0].headers["user-agent"]
+    assert agent.startswith("Itera/") and f"({expected})" in agent
+
+
+async def test_the_contact_can_be_set_in_env(tmp_path, monkeypatch):
+    from app.config import load_settings
+
+    monkeypatch.delenv("WIKIPEDIA_CONTACT", raising=False)
+    env = tmp_path / ".env"
+    env.write_text("WIKIPEDIA_CONTACT=me@example.org\n")
+    assert load_settings(env, tmp_path).wikipedia_contact == "me@example.org"
+    env.write_text("WIKIPEDIA_CONTACT=\n")
+    assert load_settings(env, tmp_path).wikipedia_contact == "https://github.com/xK3yx/itera"
+    assert "WIKIPEDIA_CONTACT" in (Path(__file__).parents[2] / ".env.example").read_text(encoding="utf-8")

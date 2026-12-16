@@ -1,4 +1,4 @@
-"""Container entrypoint: wait for Postgres, run migrations, serve."""
+"""Container entrypoint: wait for Postgres, run migrations, load the catalogue, serve."""
 import asyncio
 import logging
 import time
@@ -54,6 +54,27 @@ def run_migrations() -> None:
     command.upgrade(cfg, "head")
 
 
+async def _sync_catalogue(url: str) -> None:
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.catalogue.schema import CatalogueError
+    from app.catalogue.sync import sync_catalogue
+
+    # A throwaway engine: the app's pool must not be tied to this short-lived event loop.
+    engine = create_async_engine(url)
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as db:
+            await sync_catalogue(db)
+    except CatalogueError as e:
+        raise SystemExit(f"Itera cannot start: {e}") from None
+    finally:
+        await engine.dispose()
+
+
+def _sync() -> None:
+    asyncio.run(_sync_catalogue(get_settings().database_url))
+
+
 def _wait() -> None:
     asyncio.run(wait_for_db(get_settings().database_url))
 
@@ -68,6 +89,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
     _wait()
     run_migrations()
+    _sync()
     _serve()
 
 
