@@ -1,6 +1,8 @@
+import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useBuildStream } from '../../hooks/useBuildStream'
 import { usePathway } from '../../hooks/usePathway'
+import { forgetPathway } from '../../lib/devicePathways'
 import Button from '../../ui/Button'
 import Notice from '../../ui/Notice'
 import BuildingView from './BuildingView'
@@ -10,6 +12,12 @@ export default function PathwayPage() {
   const { data: pathway, error, refetch } = usePathway(pid)
   const following = pathway?.status === 'building' || Boolean(pathway?.books_pending)
   const lost = useBuildStream(pid, following)
+
+  // A failed build is nothing to carry on with.
+  const failed = pathway?.status === 'failed'
+  useEffect(() => {
+    if (failed) forgetPathway(pid)
+  }, [failed, pid])
 
   if (!pathway) {
     if (error?.status === 404) {

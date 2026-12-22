@@ -101,3 +101,24 @@ describe('start', () => {
     expect(await screen.findByRole('link', { name: 'Music theory' })).toHaveAttribute('href', '/p/mine')
   })
 })
+
+describe('a failed pathway on this device', () => {
+  const failed = json({ id: 'bad', status: 'failed', title: 'Broken', skill: 'x', error: 'No.', steps: [], books: [] })
+
+  it('is skipped by "Carry on" and dropped from the list', async () => {
+    write('itera-pathways', [{ id: 'bad', title: 'Broken' }, { id: 'good', title: 'Python' }])
+    fakeApi({ 'GET /api/pathways/bad': failed, 'GET /api/pathways/good': pathway })
+    renderApp('/')
+    expect(await screen.findByRole('link', { name: 'Python' })).toHaveAttribute('href', '/p/good')
+    expect(screen.queryByRole('link', { name: 'Broken' })).not.toBeInTheDocument()
+    expect(read('itera-pathways', []).map((p) => p.id)).toEqual(['good'])
+  })
+
+  it('is dropped as soon as its page shows that it failed', async () => {
+    write('itera-pathways', [{ id: 'bad', title: 'Broken' }])
+    fakeApi({ 'GET /api/pathways/bad': failed })
+    renderApp('/p/bad')
+    expect(await screen.findByRole('alert')).toHaveTextContent('No.')
+    expect(read('itera-pathways', [])).toEqual([])
+  })
+})

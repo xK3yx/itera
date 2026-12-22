@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { usePathway } from '../../hooks/usePathway'
 import { api } from '../../lib/api'
-import { read, write } from '../../lib/storage'
+import { devicePathways, forgetPathway, rememberPathway } from '../../lib/devicePathways'
 import useAuthStore from '../../store/authStore'
 import Button from '../../ui/Button'
 import Field from '../../ui/Field'
@@ -22,28 +23,41 @@ function toRequest(form) {
   return request
 }
 
-function remember(id, title) {
-  const rest = read('itera-pathways', []).filter((p) => p.id !== id)
-  write('itera-pathways', [{ id, title, created_at: new Date().toISOString() }, ...rest].slice(0, 50))
+function CarryOnLink({ pathway }) {
+  return (
+    <p className="mt-8 border border-line border-t-2 border-t-red bg-surface px-4 py-3">
+      <span className="mr-2 text-muted">Carry on:</span>
+      <Link to={`/p/${pathway.id}`} className="inline-block py-1 font-bold">
+        {pathway.title}
+      </Link>
+    </p>
+  )
+}
+
+// The newest on this device that didn't fail to build; a failed one is dropped and the next is tried.
+function CarryOnDevice({ list }) {
+  const [candidate, ...rest] = list
+  const failed = usePathway(candidate?.id).data?.status === 'failed'
+  useEffect(() => {
+    if (failed) forgetPathway(candidate.id)
+  }, [failed, candidate?.id])
+  if (!candidate) return null
+  return failed ? <CarryOnDevice list={rest} /> : <CarryOnLink pathway={candidate} />
+}
+
+function CarryOnAccount() {
+  const { data } = useQuery({
+    queryKey: ['pathways'],
+    queryFn: ({ signal }) => api('/api/pathways/', { signal }),
+  })
+  const latest = data?.find((p) => p.status !== 'failed')
+  return latest ? <CarryOnLink pathway={latest} /> : null
 }
 
 function CarryOn() {
   const token = useAuthStore((s) => s.token)
-  const { data } = useQuery({
-    queryKey: ['pathways'],
-    queryFn: ({ signal }) => api('/api/pathways/', { signal }),
-    enabled: Boolean(token),
-  })
-  const latest = token ? data?.find((p) => p.status !== 'failed') : read('itera-pathways', [])[0]
-  if (!latest) return null
-  return (
-    <p className="mt-8 border border-line border-t-2 border-t-red bg-surface px-4 py-3">
-      <span className="mr-2 text-muted">Carry on:</span>
-      <Link to={`/p/${latest.id}`} className="inline-block py-1 font-bold">
-        {latest.title}
-      </Link>
-    </p>
-  )
+  const [stored] = useState(devicePathways)
+  return token ? <CarryOnAccount /> : <CarryOnDevice list={stored} />
 }
 
 export default function StartPage() {
@@ -73,7 +87,7 @@ export default function StartPage() {
     const request = toRequest(form)
     try {
       const { id: pid } = await api('/api/pathways/', { method: 'POST', body: request })
-      if (!useAuthStore.getState().token) remember(pid, request.text)
+      if (!useAuthStore.getState().token) rememberPathway(pid, request.text)
       navigate(`/p/${pid}`, { state: { form } })
     } catch (failure) {
       setError(failure.message)
