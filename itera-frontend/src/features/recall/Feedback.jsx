@@ -5,7 +5,7 @@ export default function KeyPoints({ points, feedback }) {
   const id = useId()
   return (
     <div className="min-w-0">
-      <h3 id={id} className="font-bold">
+      <h3 id={id} className="font-bold leading-[34px]">
         Key points
       </h3>
       {points.length === 0 && <p className="text-muted">This step has no key points.</p>}

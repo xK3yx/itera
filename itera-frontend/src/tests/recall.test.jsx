@@ -114,6 +114,15 @@ describe('the back', () => {
   })
 })
 
+// jsdom lays nothing out: a heading keeps the 1.2 line height, and pushes every line below it off the rules.
+it('gives every heading in a ruled body one whole row', async () => {
+  serve()
+  await flipped('words')
+  const headings = [...document.querySelectorAll('.ruled h3')]
+  expect(headings.length).toBeGreaterThan(1)
+  for (const heading of headings) expect(heading).toHaveClass('leading-[34px]')
+})
+
 describe('the self-check', () => {
   it('sends the words, the build and the mark, and says where the card went', async () => {
     const api = serve()

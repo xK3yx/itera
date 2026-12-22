@@ -37,7 +37,7 @@ function exercise(sets = []) {
 const FACE = 'card-stack flex min-w-0 flex-col border border-line bg-surface'
 const HEADER = 'border-b-2 border-red px-4 pt-4.5 pb-3 wide:px-7'
 const TITLE = 'text-[1.5rem] font-bold focus:outline-none'
-const BODY = 'ruled flex-1 px-4 pb-[34px] wide:px-7'
+const BODY = 'ruled flex-1 px-4 pb-5 wide:px-7'
 const FOOTER = 'border-t border-line px-4 py-4 wide:px-7'
 
 export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel = 'Next card', focusOnOpen = false }) {
@@ -186,13 +186,13 @@ export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel
                   </header>
                   <div className={`${BODY} grid content-start gap-x-8 wide:grid-cols-2`}>
                     <section aria-labelledby={`${id}-wrote`} className="min-w-0 whitespace-pre-wrap">
-                      <h3 id={`${id}-wrote`} className="font-bold">
+                      <h3 id={`${id}-wrote`} className="font-bold leading-[34px]">
                         You wrote
                       </h3>
                       <p>{draft.text.trim() || saved?.entry.text}</p>
                       {draft.built.trim() && (
                         <>
-                          <h3 className="font-bold">What you built</h3>
+                          <h3 className="font-bold leading-[34px]">What you built</h3>
                           <p>{draft.built.trim()}</p>
                         </>
                       )}
