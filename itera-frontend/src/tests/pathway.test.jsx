@@ -143,11 +143,28 @@ describe('the header', () => {
     renderApp('/p/abc/step/1')
     await card()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("CS50's Introduction")
-    expect(screen.getByText("Learn Python · built around CS50's Introduction to Programming with Python")).toBeInTheDocument()
+    expect(screen.getByText('Learn Python · free course from Harvard University')).toBeInTheDocument()
     expect(screen.getByText('2 of 3 recalled')).toBeInTheDocument()
     expect(screen.getByText(/about 12 weeks/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Print' })).toHaveAttribute('href', '/p/abc/print')
     expect(screen.queryByRole('button', { name: 'Track this pathway' })).not.toBeInTheDocument()
+  })
+
+  it('names no source for a course whose lectures have none', async () => {
+    serve(pathway({ steps: [step(1)] }))
+    renderApp('/p/abc/step/1')
+    await card()
+    expect(screen.getByText('Learn Python · free course')).toBeInTheDocument()
+  })
+
+  it('puts Print below the card buttons on a phone', async () => {
+    device.setWidth(360)
+    serve(pathway())
+    renderApp('/p/abc/step/1')
+    await card()
+    const print = screen.getByRole('link', { name: 'Print' })
+    const after = screen.getByRole('link', { name: 'Recall this card' }).compareDocumentPosition(print)
+    expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('says "made for you" for a generated one and lists what to do before', async () => {
@@ -246,6 +263,9 @@ describe('a long pathway', () => {
     const tabs = () => within(within(steps()).getByRole('list', { name: 'Nearby steps' })).getAllByRole('link')
     expect(tabs()).toHaveLength(5)
     expect(tabs()[0]).toHaveAttribute('aria-current', 'step')
+    // Equal widths, and a long title gets a second line before it is cut.
+    expect(tabs()[0].closest('li')).toHaveClass('flex-1', 'basis-0')
+    expect(tabs()[0].querySelector('span')).toHaveClass('line-clamp-2')
 
     await user.click(within(steps()).getByRole('button', { name: 'All steps' }))
     const all = within(steps()).getByRole('list', { name: 'All steps' })
@@ -289,6 +309,7 @@ describe('the formal route', () => {
     const { user, unmount } = renderApp('/p/abc/step/1')
     await card()
     expect(toggle()).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText("Bachelor's degree")).not.toHaveClass('font-mono')
     const panel = screen.getByRole('region', { name: 'Formal route' })
     expect(panel).toHaveTextContent("Bachelor's degree")
     expect(panel).toHaveTextContent('Check the rules where you work.')
@@ -330,11 +351,31 @@ describe('books', () => {
     await card()
     const list = screen.getByRole('region', { name: 'Books' })
     expect(within(list).getByRole('link', { name: /学中文/ })).toBeInTheDocument()
-    expect(list).toHaveTextContent('Al Sweigart · 2015')
+    expect(list).toHaveTextContent('Al Sweigart · first published 2015')
     const covers = list.querySelectorAll('img')
     expect(covers).toHaveLength(1)
     expect(covers[0]).toHaveAttribute('src', 'https://covers.openlibrary.org/b/id/12-M.jpg?default=false')
     expect(covers[0]).toHaveAttribute('alt', '')
+  })
+})
+
+describe('a book title', () => {
+  it.each([
+    ['Watercolour Painting (2nd edition)', 'Watercolour Painting'],
+    ['Bookkeeping for Dummies, 3rd Edition', 'Bookkeeping for Dummies'],
+    ['Nursing: Second Edition', 'Nursing'],
+    ['Light Science and Magic - Revised and Updated Edition', 'Light Science and Magic'],
+    ['Accounting 4th ed.', 'Accounting'],
+    ['The Art of Portraits [10th Anniversary Edition]', 'The Art of Portraits'],
+    ['The First Edition', 'The First Edition'],
+    ['Understanding Exposure (How to Shoot)', 'Understanding Exposure (How to Shoot)'],
+  ])('%s is shown as %s', async (written, shown) => {
+    const book = { work_key: '/works/OL9W', title: written, authors: ['A'], year: null, cover_id: null, url: 'https://openlibrary.org/works/OL9W' }
+    serve(pathway({ books: [book], steps: [step(1, { book })] }))
+    renderApp('/p/abc/step/1')
+    const inCard = within(await card()).getByRole('link', { name: /opens in a new tab/ })
+    const inList = within(screen.getByRole('region', { name: 'Books' })).getByRole('link')
+    for (const link of [inCard, inList]) expect(link.textContent.replace(/\s*\(opens in a new tab\)$/, '')).toBe(shown)
   })
 })
 

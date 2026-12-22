@@ -1,6 +1,7 @@
 // One step as an index card: a red top rule and a ruled body. Every line sits on a 34px rule.
 import { useId } from 'react'
 import { useTicks } from '../../hooks/useProgress'
+import { bookTitle } from '../../lib/books'
 import { hoursLabel } from '../../lib/dates'
 import ExternalLink from '../../ui/ExternalLink'
 import Notice from '../../ui/Notice'
@@ -139,7 +140,7 @@ export function CardFace({ step, ticks, children }) {
                   <h3 className="font-bold leading-[34px]">Read alongside</h3>
                   <p>
                     <Out live={live} href={step.book.url}>
-                      {step.book.title}
+                      {bookTitle(step.book.title)}
                     </Out>
                     {step.book.chapter_note && `, ${step.book.chapter_note}`}
                   </p>

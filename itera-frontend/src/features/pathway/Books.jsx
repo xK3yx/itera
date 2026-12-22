@@ -1,3 +1,4 @@
+import { bookTitle } from '../../lib/books'
 import ExternalLink from '../../ui/ExternalLink'
 
 // Open Library answers 404 for a cover it doesn't have; the book stands without one.
@@ -31,9 +32,9 @@ export default function Books({ books, pending }) {
               )}
               <div className="min-w-0">
                 <ExternalLink href={book.url} className="font-bold">
-                  {book.title}
+                  {bookTitle(book.title)}
                 </ExternalLink>
-                <p className="text-[0.8125rem] text-muted">{[book.authors.join(', '), book.year].filter(Boolean).join(' · ')}</p>
+                <p className="text-[0.8125rem] text-muted">{[book.authors.join(', '), book.year && `first published ${book.year}`].filter(Boolean).join(' · ')}</p>
               </div>
             </li>
           ))}

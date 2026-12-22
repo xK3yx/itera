@@ -2,7 +2,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../lib/api'
-import { DESK, useMediaQuery } from '../../lib/media'
+import { DESK, useMediaQuery, WIDE } from '../../lib/media'
 import useAuthStore from '../../store/authStore'
 import Button from '../../ui/Button'
 import ExternalLink from '../../ui/ExternalLink'
@@ -15,7 +15,21 @@ import StepNav from './StepNav'
 
 const capitalised = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
-function Header({ pathway }) {
+// The title is the course's own name, so the line above it says who teaches it instead.
+function courseSource(steps) {
+  const from = steps.flatMap((s) => s.resources).find((r) => r.kind === 'lecture' && r.source)?.source
+  return from ? `free course from ${from}` : 'free course'
+}
+
+function PrintButton({ pid }) {
+  return (
+    <Button variant="outline" to={`/p/${pid}/print`}>
+      Print
+    </Button>
+  )
+}
+
+function Header({ pathway, wide }) {
   const signedIn = useAuthStore((s) => Boolean(s.token))
   const navigate = useNavigate()
   const track = useMutation({
@@ -30,11 +44,11 @@ function Header({ pathway }) {
       <div className="flex flex-col gap-3 wide:flex-row wide:items-end wide:justify-between wide:gap-6">
         <div className="min-w-0">
           <p className="text-[0.8125rem] text-muted">
-            Learn {capitalised(pathway.skill)} · {pathway.kind === 'anchored' ? `built around ${pathway.title}` : 'made for you'}
+            Learn {capitalised(pathway.skill)} · {pathway.kind === 'anchored' ? courseSource(pathway.steps) : 'made for you'}
           </p>
           <h1 className="mt-1 text-[1.875rem] font-bold">{pathway.title}</h1>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-3 empty:hidden">
           {states && (
             <p className="font-mono text-sm">
               {recalled} of {pathway.steps.length} recalled
@@ -45,9 +59,7 @@ function Header({ pathway }) {
               Track this pathway
             </Button>
           )}
-          <Button variant="outline" to={`/p/${pathway.id}/print`}>
-            Print
-          </Button>
+          {wide && <PrintButton pid={pathway.id} />}
         </div>
       </div>
       {track.error && (
@@ -81,6 +93,7 @@ export default function PathwayView({ pathway }) {
   const { n } = useParams()
   const signedIn = useAuthStore((s) => Boolean(s.token))
   const desk = useMediaQuery(DESK)
+  const wide = useMediaQuery(WIDE)
   const { steps, id: pid } = pathway
   const states = pathway.owned_by_me ? pathway.progress.steps : null
 
@@ -98,7 +111,7 @@ export default function PathwayView({ pathway }) {
   return (
     <div className="grid items-start gap-7 desk:grid-cols-[minmax(0,1fr)_22.5rem]">
       <div className="flex min-w-0 flex-col gap-3.5">
-        <Header pathway={pathway} />
+        <Header pathway={pathway} wide={wide} />
         {!desk && box}
         {pathway.before_you_start.length > 0 && <BeforeYouStart courses={pathway.before_you_start} />}
         {pathway.formal_route && (
@@ -116,6 +129,11 @@ export default function PathwayView({ pathway }) {
             </Button>
           )}
         </div>
+        {!wide && (
+          <div>
+            <PrintButton pid={pid} />
+          </div>
+        )}
         {signedIn && !pathway.owned_by_me && <p className="text-sm text-muted">Track this pathway to recall its cards.</p>}
         {!next && pathway.next_course && (
           <section aria-labelledby="next-title" className="border border-line bg-surface p-4">

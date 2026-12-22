@@ -17,64 +17,71 @@ export default function StepNav({ pid, steps, at, states }) {
   const to = (step) => `/p/${pid}/step/${step.position}`
   const current = steps[at]
   const start = Math.max(0, Math.min(at - 2, steps.length - SHOWN))
+  const allSteps = (
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={() => setOpen(!open)}
+      className="min-h-11 shrink-0 px-2 text-[0.8125rem] font-bold text-link underline underline-offset-2"
+    >
+      All steps
+    </button>
+  )
 
   return (
     <nav
       aria-label="Steps"
       onKeyDown={(event) => event.key === 'Escape' && setOpen(false)}
     >
-      <div className="flex flex-wrap items-stretch gap-1.5">
+      <div className="flex items-stretch gap-1.5">
         {wide ? (
-          <ul aria-label="Nearby steps" className="flex min-w-0 flex-1 gap-1.5 text-[0.8125rem] font-bold">
-            {steps.slice(start, start + SHOWN).map((step) => (
-              <li key={step.id} className="flex min-w-0">
-                <Link
-                  to={to(step)}
-                  title={step.title}
-                  aria-current={step === current ? 'step' : undefined}
-                  onClick={() => setOpen(false)}
-                  className={`flex min-h-11 min-w-0 items-center border px-3 text-ink no-underline hover:text-ink ${
-                    step === current
-                      ? 'border-field border-b-[3px] border-b-red bg-surface'
-                      : step.position < current.position
-                        ? 'border-line bg-surface hover:border-field'
-                        : 'border-line bg-tab text-muted hover:border-field'
-                  }`}
-                >
-                  <span className="truncate">
-                    {step.position} {step.title}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul aria-label="Nearby steps" className="flex min-w-0 flex-1 gap-1.5 text-[0.8125rem] font-bold">
+              {steps.slice(start, start + SHOWN).map((step) => (
+                <li key={step.id} className="flex min-w-0 flex-1 basis-0">
+                  <Link
+                    to={to(step)}
+                    title={step.title}
+                    aria-current={step === current ? 'step' : undefined}
+                    onClick={() => setOpen(false)}
+                    className={`flex min-h-11 w-full min-w-0 items-center border px-3 py-1 leading-tight text-ink no-underline hover:text-ink ${
+                      step === current
+                        ? 'border-field border-b-[3px] border-b-red bg-surface'
+                        : step.position < current.position
+                          ? 'border-line bg-surface hover:border-field'
+                          : 'border-line bg-tab text-muted hover:border-field'
+                    }`}
+                  >
+                    <span className="line-clamp-2 break-words">
+                      {step.position} {step.title}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            {allSteps}
+          </>
         ) : (
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <p className="font-mono text-sm">
-              Step {at + 1} of {steps.length}
-            </p>
-            <div className="flex gap-2">
-              {at > 0 && (
-                <Button variant="outline" to={to(steps[at - 1])}>
-                  Previous
-                </Button>
-              )}
-              {at < steps.length - 1 && (
-                <Button variant="outline" to={to(steps[at + 1])}>
-                  Next
-                </Button>
-              )}
+          // One row: the count sits over "All steps", between the two buttons.
+          <div className="flex w-full items-center justify-between gap-2">
+            {at > 0 && (
+              <Button variant="outline" to={to(steps[at - 1])}>
+                Previous
+              </Button>
+            )}
+            <div className="flex flex-1 flex-col items-center">
+              <p className="font-mono text-[0.8125rem] leading-4">
+                Step {at + 1} of {steps.length}
+              </p>
+              {allSteps}
             </div>
+            {at < steps.length - 1 && (
+              <Button variant="outline" to={to(steps[at + 1])}>
+                Next
+              </Button>
+            )}
           </div>
         )}
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="min-h-11 shrink-0 px-2 text-[0.8125rem] font-bold text-link underline underline-offset-2"
-        >
-          All steps
-        </button>
       </div>
       {open && (
         <ol aria-label="All steps" className="mt-2 max-h-96 overflow-y-auto border border-line bg-surface">

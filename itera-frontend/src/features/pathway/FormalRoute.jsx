@@ -33,7 +33,7 @@ export default function FormalRoute({ pid, route, collapsed }) {
           <ol className="flex list-decimal flex-col gap-1 pl-5">
             {route.ladder.map((rung) => (
               <li key={rung.step}>
-                <span className="font-mono text-sm font-bold">{rung.step}</span>
+                <span className="font-bold">{rung.step}</span>
                 {rung.detail && <span className="text-muted"> {rung.detail}</span>}
               </li>
             ))}

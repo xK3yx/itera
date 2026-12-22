@@ -103,7 +103,7 @@ export default function StartPage() {
         </h1>
         {firstVisit && (
           <p className="mt-2 text-muted">
-            Get an ordered plan built around free courses, with real books and practice. No account needed.
+            Get an ordered plan built around free courses, with practice, and real books where they help. No account needed.
           </p>
         )}
         <div className="mt-4 flex flex-col gap-3 wide:flex-row">
@@ -156,6 +156,7 @@ export default function StartPage() {
             <Field
               as="textarea"
               label="What you already know"
+              hint="For example: I use Excel, but I've never written code."
               value={form.background}
               onChange={set('background')}
               maxLength={500}
@@ -164,7 +165,7 @@ export default function StartPage() {
             />
             <Field label="Hours a week" type="number" min={1} max={60} value={form.hours_per_week} onChange={set('hours_per_week')} />
             <Field label="Weeks" type="number" min={1} max={104} value={form.weeks} onChange={set('weeks')} />
-            <Field label="Goal" value={form.goal} onChange={set('goal')} maxLength={200} className="wide:col-span-2" />
+            <Field label="Goal" hint="For example: get a junior data analyst job." value={form.goal} onChange={set('goal')} maxLength={200} className="wide:col-span-2" />
           </div>
         </details>
       </form>

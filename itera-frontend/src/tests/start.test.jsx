@@ -124,8 +124,19 @@ describe('a failed pathway on this device', () => {
   })
 })
 
+describe('the details', () => {
+  it.each([
+    ['What you already know', "For example: I use Excel, but I've never written code."],
+    ['Goal', 'For example: get a junior data analyst job.'],
+  ])('gives an example under %s', (field, example) => {
+    server({})
+    renderApp('/')
+    expect(screen.getByRole('textbox', { name: field })).toHaveAccessibleDescription(example)
+  })
+})
+
 describe('a first visit', () => {
-  const PITCH = 'Get an ordered plan built around free courses, with real books and practice. No account needed.'
+  const PITCH = 'Get an ordered plan built around free courses, with practice, and real books where they help. No account needed.'
   const sample = () => screen.queryByRole('figure', { name: 'A card from the Python pathway' })
 
   it('says what Itera gives and shows one card that cannot be used', () => {
