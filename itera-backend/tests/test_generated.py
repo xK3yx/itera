@@ -746,3 +746,11 @@ async def test_a_video_is_used_again_only_when_the_model_picks_it_again(db_sessi
     monkeypatch.setattr(generated, "find_books", no_books)
     draft, _ = await _build(db_session, {"text": "watercolour"}, yt_key="key")
     assert _shown(draft)[:4] == [["a"], ["a"], [], ["b"]]
+
+
+async def test_the_prompt_asks_for_the_core_topics_of_an_introductory_course(llm):
+    fake = llm(_outline())
+    await outline("data structures", {"text": "data structures"})
+    prompt = fake.text().lower()
+    assert "core topics a standard introductory course on this subject teaches, within the time available" in prompt
+    assert "combine smaller topics before leaving one out" in prompt

@@ -150,6 +150,8 @@ def _messages(skill: str, request: dict) -> list[dict]:
     return [
         {"role": "system", "content": (
             f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. {stack}"
+            "Cover the core topics a standard introductory course on this subject teaches, within the time available, "
+            "and combine smaller topics before leaving one out. "
             "For each step give up to 2 short titles of encyclopedia articles about its topic. "
             "The title is a plain name for what they will learn, without words like \"Self-Study Pathway\". "
             f"{_ON_PAPER if route and route.gated else _HANDS_ON}"
