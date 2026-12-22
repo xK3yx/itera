@@ -28,7 +28,7 @@ function AccountMenu({ user }) {
   )
 }
 
-export default function TopBar() {
+export default function TopBar({ guide, guideRef, inert }) {
   const user = useAuthStore((s) => (s.token ? s.user : null))
   const due = useDueCount()
   const { pathname, search } = useLocation()
@@ -52,7 +52,7 @@ export default function TopBar() {
   const closeOnLink = (event) => event.target.closest('a') && setOpen(false)
 
   return (
-    <header className="rail bg-rail text-on-rail">
+    <header inert={inert} className="rail bg-rail text-on-rail">
       <div className="flex flex-wrap items-center gap-x-8 px-4 wide:min-h-15 wide:flex-nowrap wide:px-8">
         <Link to="/" className="flex min-h-15 items-center text-[1.375rem] font-bold tracking-[-0.01em] text-on-rail no-underline hover:text-on-rail">
           Itera
@@ -91,6 +91,18 @@ export default function TopBar() {
             </NavLink>
           </nav>
           <div className="flex flex-col items-start gap-2 wide:flex-row wide:items-center wide:gap-3">
+            {guide && (
+              <button
+                ref={guideRef}
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={guide.open}
+                onClick={guide.onOpen}
+                className={BAR_BUTTON}
+              >
+                Ask the guide
+              </button>
+            )}
             <ThemeMenu />
             {user ? (
               <AccountMenu user={user} />
