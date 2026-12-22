@@ -20,7 +20,7 @@ from app.pathways.upsert import upsert
 from app.pathways.verify import verify_many
 from app.pathways.wikipedia import readings
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
-from app.services.resource_search import (RULES_VERSION, find_youtube, languages_in, short_query,
+from app.services.resource_search import (RULES_VERSION, find_youtube, keywords, languages_in, short_query,
                                           topic_language)
 
 logger = logging.getLogger(__name__)
@@ -39,14 +39,16 @@ _BARE_C = re.compile(
 
 
 # The model likes to label its own work "Self-Study Pathway"; the learner asked for the subject.
-_SELF_STUDY = re.compile(
-    r"\s*[:\-\u2011\u2013\u2014]?\s*\bself[\s\-\u2011\u2013]?(?:study|paced)\s+(?:learning\s+)?(?:pathway|path|plan|roadmap|guide)\b"
-    r"\s*(?::|[\-\u2013\u2014]\s|for\s|to\s|in\s)?\s*", re.I)
+_SELF = re.compile(r"\bself[\s\-\u2011\u2013]?(?:study|paced|guided|directed|taught)\b", re.I)
+_PATH = r"(?:learning\s+)?(?:pathway|path|plan|roadmap|guide)\b"
+_EDGES = re.compile(rf"^\W*{_PATH}(?:\s*[:\-\u2013\u2014]|\s+(?:for|to|in)\b)?|[\s:\-\u2013\u2014]*\b{_PATH}\W*$", re.I)
 
 
 def _plain_title(title: str, skill: str) -> str:
-    plain = _SELF_STUDY.sub(" ", title).strip(" :-\u2013\u2014")
-    return plain or skill[:1].upper() + skill[1:]
+    if not _SELF.search(title):
+        return title
+    plain = _EDGES.sub("", _SELF.sub("", title).strip()).strip(" :-\u2013\u2014")
+    return " ".join(plain.split()) or skill[:1].upper() + skill[1:]
 
 
 class OutlineError(Exception):
@@ -256,6 +258,9 @@ async def fill_step(
     tags = [tag for p in platforms for tag in p["tags"] if _has_words(text, normalise_skill(tag))]
     practice = practice_for(tags, platforms)
 
+    # Sharing only the skill's name isn't much: a video that also names the step's subject goes first.
+    subject = keywords(step["title"]) - keywords(skill)
+    videos = sorted(videos, key=lambda v: -len(subject & keywords(v["title"])))
     urls = [r["url"] for r in [*resources, *videos, *problem_sets, *practice]]
     alive = await verify_many(urls, client, db, lock=lock)
     async with lock:

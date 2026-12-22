@@ -522,6 +522,8 @@ async def test_the_plan_respects_the_learners_equipment(llm):
     ("Watercolour Painting Self-Study Pathway", "Watercolour Painting"),
     ("Bookkeeping \u2013 Self Study Plan", "Bookkeeping"),
     ("Self-Study Pathway", "Nursing"),
+    ("Self\u2011Guided Watercolour Painting Pathway", "Watercolour Painting"),
+    ("Self-Paced Guide to Bookkeeping", "Bookkeeping"),
     ("Pathway to Junior Data Analyst", "Pathway to Junior Data Analyst"),
 ])
 async def test_the_title_is_plain(llm, written, shown):
@@ -582,3 +584,16 @@ async def test_the_prompt_asks_for_a_safe_task_with_what_they_have(llm):
     prompt = fake.text()
     assert '"task"' in prompt and "160" in prompt and "at home" in prompt
     assert "unsafe" in prompt and "observation" in prompt
+
+
+async def test_a_video_about_the_step_is_preferred_to_one_that_only_names_the_skill(db_session, monkeypatch):
+    async def find(client, key, query, language, **kwargs):
+        titles = ["Chinese painting for beginners", "Watercolour landscapes step by step", "Watercolour painting"]
+        return [{"title": t, "url": f"https://www.youtube.com/watch?v={n}", "channel": t} for n, t in enumerate(titles)]
+
+    monkeypatch.setattr(generated, "find_youtube", find)
+    async with _client() as client:
+        draft = await fill_step(_step("Landscape Foundations"), "watercolour painting", [], {}, client, db_session,
+                                "key", platforms=PLATFORMS)
+    assert [v["title"] for v in draft.videos] == [
+        "Watercolour landscapes step by step", "Chinese painting for beginners", "Watercolour painting"]
