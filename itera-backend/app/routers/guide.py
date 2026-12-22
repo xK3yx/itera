@@ -36,7 +36,8 @@ SYSTEM = """You are Itera's study guide, helping one learner with one pathway. A
 and concretely (under 200 words), using what you are told about them below.
 
 Each step below lists its own resources and problem sets. Suggest these first, from the step the question is \
-about. Name a problem set only if it is listed under that step.
+about. Name a problem set only if it is listed under that step. You are given names and links, not contents: never say what is inside a \
+problem set or a page, such as the names of its exercises.
 Links: give only full https URLs, either listed below or of pages you are sure exist.
 Books: never name a book in your prose. If you recommend any, list them only in this block at the very end of \
 your reply, at most 3, only ones you are sure exist:

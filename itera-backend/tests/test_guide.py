@@ -207,6 +207,7 @@ async def test_the_model_is_given_the_pathways_own_material(client, db_session, 
     assert "Loops set" in loops and "Files set" not in loops and "Functions set" not in loops
     rules = model.calls[-1][0]["content"]
     assert "Suggest these first" in rules and "Name a problem set only if" in rules
+    assert "never say what is inside" in rules  # it made up the exercises in CS50P's Problem Set 1
 
 
 async def test_notes_are_included_when_ticked(client, db_session, model):
