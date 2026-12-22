@@ -1,6 +1,6 @@
 # Phase 4 progress
 
-Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session C. The owner approved the look and session B2. No PR.
+Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session D. The owner approved the look, session B2 and session C. No PR.
 
 ## Done
 
@@ -51,23 +51,43 @@ Real run (Groq, Python pathway): sign-up from the recall button; an honest answe
 wrong one 0 of 3; three backdated cards reviewed with one skip and one miss; six journal entries. In Edge, reduced
 motion gives a crossfade. Bookkeeping now builds as a generated pathway: 13 s, 6 steps (32 h), 4 books.
 
-## Next: session D (Tasks 9 to 11)
+## Session D (2026-12-22)
 
-- Print is **Task 10**, not Task 7. Its route (`/p/:pid/print`) still has a placeholder; it must show a hands-on
-  task as "Practice", without a link.
-- `features/recall/` holds `RecallCard` (also used by the review session) and `Feedback` (also the journal).
-- Text on a ruled body needs `leading-[34px]` on every heading; the global heading line height breaks the rows.
-- `tests/device.js` can set the screen width (`device.setWidth(360)`); layouts that differ in content use
-  `lib/media.js`.
-- The stack runs as compose project `itera-p4`.
+| Work | Commit |
+|---|---|
+| Recall front written on ruled rows; the line above it goes once flipped | `d4d720f` (fixture fix `32d1b7b`) |
+| A missed card is not a recalled card; the review says how many were missed | `9646158` |
+| Feedback praises a full answer instead of advising | `e577ee4` |
+| Paper-only tasks only where a formal route is gated `true` or `"sometimes"` | `cea5c25` |
+| 9 Guide panel, with example questions | `3244e7e`, `b4c9c84` |
+| 10 Print view | `6c40f4d`, `275db4c` |
+| 11 README, API version 4.0.0, size check in CI | `b98b122`, `81dc8ac`, `e54ad72` |
+
+236 frontend and 514 backend tests pass (3 Postgres tests skipped here), lint clean, initial JS 101.9 KB
+gzipped. No frontend dependency was dead. Screenshots, PDFs and a throwaway account:
+`Desktop\itera-phase4\session-d`.
+
+Real run (Groq, Python pathway, signed in): the guide explained Loops with two CS50P links, both verified; its
+one extra resource, an Exercism address, was marked not verified; an off-topic question was declined. Killing
+the API mid-reply put the question back in the box. CS50P and a nursing pathway printed to PDF from the dark
+theme: black on white, 4 and 5 pages, no step split.
+
+## Next: session E (Task 12)
+
+- The guide panel is in `features/guide/`, opened from `ui/Shell.jsx`; `hooks/useGuideTarget.js` decides
+  where the button shows (cards of your own ready pathway, not the recall page).
+- The print route renders outside the shell (`App.jsx`). `.print-doc` forces the light tokens (`index.css`).
+- The example questions show while the conversation is empty.
 
 ## Open, for the owner
 
+- The guide is not told which step is open. It gets full links for the current step (the first not recalled)
+  and missed ones, so it named week 0's page as the Loops lesson while Loops was open.
+- After a dropped reply the question is already saved, so it shows unanswered in the conversation on reload.
+- Pathways built before a prompt fix keep their old tasks (a nursing one asks for your own vital signs).
 - The YouTube search quota (per day) ran out during testing; steps built after that have no video.
 - Videos can still be weak: non-English results with English titles ("japanese language class list",
   "AFAAN OROMOOTIIN"), and searches with nothing on the topic (nursing documentation).
-- The paper-task rule also covers routes that are only an option (computer science, accounting, carpentry),
-  so those pathways get no hands-on tasks.
 
 ## Session B end-to-end run (2026-12-22, real Groq)
 
