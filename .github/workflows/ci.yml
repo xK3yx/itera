@@ -11,6 +11,20 @@ jobs:
     defaults:
       run:
         working-directory: itera-backend
+    services:
+      postgres:
+        image: postgres:15-alpine  # throwaway: the tests drop its public schema
+        env:
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: itera_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      TEST_POSTGRES_URL: postgresql+asyncpg://postgres:test@localhost:5432/itera_test
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
