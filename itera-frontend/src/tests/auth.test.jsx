@@ -143,3 +143,14 @@ describe('signing out', () => {
     expect(client.getQueryData(['pathway', 'abc'])).toBeUndefined()
   })
 })
+
+describe('the password rule', () => {
+  it('is shown under the field when signing up, not when signing in', () => {
+    fakeApi()
+    const view = renderApp('/signup')
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('At least 8 characters, at most 72 bytes.')
+    view.unmount()
+    renderApp('/signin')
+    expect(screen.getByLabelText('Password')).not.toHaveAccessibleDescription()
+  })
+})

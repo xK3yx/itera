@@ -4,7 +4,7 @@ import AuthForm from './AuthForm'
 const FIELDS = [
   { name: 'email', label: 'Email', type: 'email', autoComplete: 'email' },
   { name: 'username', label: 'Username', autoComplete: 'username' },
-  { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password' },
+  { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password', hint: 'At least 8 characters, at most 72 bytes.' },
 ]
 
 export default function SignUpPage() {
