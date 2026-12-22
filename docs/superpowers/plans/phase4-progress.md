@@ -72,18 +72,34 @@ one extra resource, an Exercism address, was marked not verified; an off-topic q
 the API mid-reply put the question back in the box. CS50P and a nursing pathway printed to PDF from the dark
 theme: black on white, 4 and 5 pages, no step split.
 
-## Next: session E (Task 12)
+## Session E1 (2026-12-22): guide fixes, Task 12 steps 1 and 2
 
-- The guide panel is in `features/guide/`, opened from `ui/Shell.jsx`; `hooks/useGuideTarget.js` decides
-  where the button shows (cards of your own ready pathway, not the recall page).
-- The print route renders outside the shell (`App.jsx`). `.print-doc` forces the light tokens (`index.css`).
-- The example questions show while the conversation is empty.
+| Work | Commit |
+|---|---|
+| The guide is told which step is open, and gets that step's links and the practice sites | `c7fd509` |
+| A question asked again after a lost reply is kept once | `bf66d29` |
+| Polish from the design critique of every screen, both themes | `104ac8b` |
+| End-to-end learner test (`npm run e2e`) and screenshot script (`e2e/shots.js`) | `f6e4d17` |
+
+242 frontend and 521 backend tests pass (none skipped), lint clean, initial JS 102.0 KB gzipped. The six
+end-to-end tests pass at 1280x800 and 360x740 in both themes: no serious or critical axe findings, no sideways
+scroll. Each run leaves two new accounts and some pathways in the stack's database. Screenshots before and
+after: `Desktop\itera-phase4\session-e1`.
+
+Real model, Loops open on CS50P: the simpler example linked week 2, Problem Set 2, Exercism and Codewars; "one
+more free resource" gave the Python docs' control-flow page. All verified; no other step's lesson.
+
+Critique, left alone: on a phone the card starts well below the fold (order approved in B2); the line above the
+title is in the approved board; long titles are cut in the step tabs; the guide panel covers the review box on
+desktop; the no-model message names Groq and Ollama; "0 learned" in My pathways; empty ruled rows on short
+cards; the tab title is the same on every screen.
+
+## Next: session E2 (Task 12, steps 3 to 5)
+
+- Timing, the whole-branch review, then `docs/demo.gif`. Owner STOP before the PR.
 
 ## Open, for the owner
 
-- The guide is not told which step is open. It gets full links for the current step (the first not recalled)
-  and missed ones, so it named week 0's page as the Loops lesson while Loops was open.
-- After a dropped reply the question is already saved, so it shows unanswered in the conversation on reload.
 - Pathways built before a prompt fix keep their old tasks (a nursing one asks for your own vital signs).
 - The YouTube search quota (per day) ran out during testing; steps built after that have no video.
 - Videos can still be weak: non-English results with English titles ("japanese language class list",
