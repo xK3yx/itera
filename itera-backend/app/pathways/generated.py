@@ -103,14 +103,17 @@ def _drifting(steps: list[dict], allowed: set[str]) -> list[str]:
     """Step titles that teach a language outside the learner's stack. No stack named, no drift."""
     if not allowed:
         return []
-    out = []
-    for step in steps:
-        named = languages_in(step["title"])
-        if _BARE_C.search(step["title"]):
-            named.add("c")
-        if named - allowed:
-            out.append(step["title"])
-    return out
+    return [step["title"] for step in steps if _title_languages(step["title"]) - allowed]
+
+
+def _title_languages(title: str) -> set[str]:
+    return languages_in(title) | ({"c"} if _BARE_C.search(title) else set())
+
+
+def _fits(title: str, languages: set[str]) -> bool:
+    """False for a video or book whose title names only languages the learner didn't."""
+    named = _title_languages(title)
+    return not languages or not named or bool(named & languages)
 
 
 _HANDS_ON = (
@@ -251,6 +254,7 @@ async def fill_step(
     *,
     lock: asyncio.Lock | None = None,
     platforms: list[dict] | None = None,
+    languages: set[str] = frozenset(),
 ) -> StepDraft:
     """Attach verified material to one outlined step."""
     lock = lock or asyncio.Lock()  # the reading lookups run at once and share the session
@@ -265,6 +269,7 @@ async def fill_step(
         problem_sets = list(unit.problem_sets or [])
     resources += await readings(step.get("reading_titles", []), step["title"], client, db, lock=lock)
     videos = await _video(step["title"], skill, client, db, yt_key, lock) if yt_key else []
+    videos = [v for v in videos if _fits(v["title"], languages)]
     text = f"{skill_words} {normalise_skill(step['title'])}"
     tags = [tag for p in platforms for tag in p["tags"] if _has_words(text, normalise_skill(tag))]
     practice = practice_for(tags, platforms)
@@ -326,11 +331,12 @@ async def build_generated(
     plan = await outline(skill, request)
     lock = lock or asyncio.Lock()
     limit = asyncio.Semaphore(FILL_AT_ONCE)
+    languages = _named_languages(request)
 
     async def fill(step):
         async with limit:
             return await fill_step(step, skill, courses, units_by_course, client, db, yt_key,
-                                   lock=lock, platforms=platforms)
+                                   lock=lock, platforms=platforms, languages=languages)
 
     tasks = [asyncio.create_task(fill(step)) for step in plan["steps"]]
     steps, seen, watched = [], set(), set()
@@ -350,6 +356,8 @@ async def build_generated(
         await asyncio.gather(*tasks, return_exceptions=True)
 
     books = await find_books(skill, [], client, db, llm_propose_books)
+    # Filtered here, not where books are looked up: that list is cached for every learner of the skill.
+    books = [b for b in books if _fits(b.get("title", ""), languages)]
     return PathwayDraft(
         kind="generated", title=plan["title"], course_id=None, steps=steps, books=books,
         budget_note=budget_note(sum(s.hours for s in steps), request.get("weeks"), request.get("hours_per_week")),

@@ -627,3 +627,32 @@ async def test_exam_cramming_stays_last_even_when_it_names_the_step(db_session, 
     async with _client() as client:
         draft = await fill_step(_step("Loops"), "python", [], {}, client, db_session, "key", platforms=PLATFORMS)
     assert [v["title"] for v in draft.videos] == ["Python Tutorial for Beginners", "Python Loops One Shot Revision"]
+
+
+MIXED = ["Big O in Java", "DSA using C++ full course", "Big O in Python", "Big O for everyone", "Trees in C and Python"]
+
+
+@pytest.mark.parametrize("request_data", [
+    {"text": "algorithms", "background": "I can write Python"},
+    {"text": "algorithms", "goal": "pass a Python interview"},
+    {"text": "algorithms in Python"},
+])
+async def test_videos_and_books_in_only_another_language_are_dropped(db_session, llm, monkeypatch, request_data):
+    llm(_outline())
+    monkeypatch.setattr(generated, "find_youtube", _videos(*MIXED))
+
+    async def find(skill, readings, client, db, propose, **kwargs):
+        return [{"work_key": t, "title": t} for t in MIXED]
+
+    monkeypatch.setattr(generated, "find_books", find)
+    draft, _ = await _build(db_session, request_data, yt_key="key")
+    kept = ["Big O in Python", "Big O for everyone", "Trees in C and Python"]
+    assert [b["title"] for b in draft.books] == kept
+    assert sorted(v["title"] for v in draft.steps[0].videos) == sorted(kept)
+
+
+async def test_with_no_language_named_nothing_is_dropped(db_session, llm, monkeypatch):
+    llm(_outline())
+    monkeypatch.setattr(generated, "find_youtube", _videos(*MIXED))
+    draft, _ = await _build(db_session, {"text": "algorithms", "background": "I can cook"}, yt_key="key")
+    assert len(draft.steps[0].videos) == len(MIXED)
