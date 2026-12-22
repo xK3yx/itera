@@ -81,6 +81,7 @@ function Session({ due, round, onAgain }) {
   const [marks, setMarks] = useState([])
   const [saved, setSaved] = useState(false) // the card on screen
   const [moved, setMoved] = useState(false)
+  const [saving, setSaving] = useState(false) // skipping now would count the card twice
   const card = queue[0]
 
   if (!card) return <Finished round={round} marks={marks} onAgain={onAgain} />
@@ -109,9 +110,10 @@ function Session({ due, round, onAgain }) {
           setSaved(true)
           setMarks((all) => [...all, mark])
         }}
+        onSaving={setSaving}
         onNext={() => move(queue.slice(1))}
       />
-      {!saved && queue.length > 1 && (
+      {!saved && !saving && queue.length > 1 && (
         <Button variant="outline" className="mt-4" onClick={() => move([...queue.slice(1), card])}>
           Skip this card
         </Button>

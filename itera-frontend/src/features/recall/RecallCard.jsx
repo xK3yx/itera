@@ -41,7 +41,7 @@ const TITLE = 'text-[1.5rem] font-bold focus:outline-none'
 const BODY = 'ruled flex-1 px-4 pb-5 wide:px-7'
 const FOOTER = 'border-t border-line px-4 py-4 wide:px-7'
 
-export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel = 'Next card', focusOnOpen = false }) {
+export default function RecallCard({ step, pathwayId, onSaved, onSaving, onNext, nextLabel = 'Next card', focusOnOpen = false }) {
   const id = useId()
   const draftKey = `itera-draft:${step.id}`
   const [draft, setDraft] = useState(() => ({ text: '', built: '', ...read(draftKey, {}) }))
@@ -70,7 +70,10 @@ export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel
       }
       onSaved?.(chosen)
     },
-    onSettled: () => (sending.current = false),
+    onSettled: () => {
+      sending.current = false
+      onSaving?.(false)
+    },
   })
   const saved = save.data
 
@@ -113,6 +116,7 @@ export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel
     if (sending.current) return
     sending.current = true
     setMark(chosen)
+    onSaving?.(true)
     save.mutate(chosen)
   }
 

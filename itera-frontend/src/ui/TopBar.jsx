@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useDueCount } from '../hooks/useProgress'
 import useAuthStore from '../store/authStore'
 import ThemeMenu from './ThemeMenu'
@@ -12,6 +12,12 @@ const BAR_BUTTON = 'min-h-11 border border-rail-line px-3.5 text-sm text-on-rail
 function AccountMenu({ user }) {
   const signOut = useAuthStore((s) => s.signOut)
   const [open, setOpen] = useState(false)
+  const navigate = useNavigate()
+  // Screens hold on to the learner's words and ticks, so leave them: the next person starts clean.
+  const leave = async () => {
+    await navigate('/')
+    signOut()
+  }
   return (
     <div className="relative">
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${BAR_BUTTON} max-w-48 truncate`}>
@@ -19,7 +25,7 @@ function AccountMenu({ user }) {
       </button>
       {open && (
         <div className="right-0 z-10 mt-1 min-w-40 border border-line bg-surface wide:absolute">
-          <button type="button" onClick={signOut} className="min-h-11 w-full px-4 text-left text-sm text-ink hover:bg-tab">
+          <button type="button" onClick={leave} className="min-h-11 w-full px-4 text-left text-sm text-ink hover:bg-tab">
             Sign out
           </button>
         </div>

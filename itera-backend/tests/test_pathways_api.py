@@ -434,3 +434,15 @@ async def test_a_failure_is_recorded_even_if_the_database_hiccups(env, monkeypat
     pid = await _built(env)
     saved = (await env.client.get(f"/api/pathways/{pid}")).json()
     assert saved["status"] == "failed" and saved["error"] == service.FAILED_MESSAGE
+
+
+async def test_a_tracked_copy_does_not_carry_the_authors_background(env):
+    alice, bob = await _two_users(env)
+    pid = await _built(env, headers=alice)
+    async with env.factory() as db:
+        source = await db.get(Pathway, pid)
+        source.request = {**source.request, "background": "I was laid off", "goal": "Get hired", "hours_per_week": 4}
+        await db.commit()
+    copy = (await env.client.post(f"/api/pathways/{pid}/track", headers=bob)).json()["id"]
+    async with env.factory() as db:
+        assert (await db.get(Pathway, copy)).request == {"text": (await db.get(Pathway, pid)).request["text"]}

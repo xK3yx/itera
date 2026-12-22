@@ -38,7 +38,8 @@ def _material(step, full: bool) -> list[str]:
     # Resources are stored with a "title", problem sets with a "name" (as in the catalogue).
     for label, key, items in (("Resources", "title", step.resources), ("Problem sets", "name", step.problem_sets)):
         if items:
-            names = (f"{i[key]} <{i['url']}>" if full else i[key] for i in items)
+            # A hands-on task has no link.
+            names = (f"{i[key]} <{i['url']}>" if full and i.get("url") else i[key] for i in items)
             lines.append(f"   {label}: {'; '.join(names)}")
     return lines
 

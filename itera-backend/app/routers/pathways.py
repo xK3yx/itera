@@ -117,7 +117,9 @@ async def track(pid: str, user: User = Depends(get_current_user), db: AsyncSessi
         return model(**{key: getattr(row, key) for key in columns}, **changes)
 
     new_id = new_public_id()
-    db.add(copy(source, Pathway, id=new_id, owner_id=user.id, source_pathway_id=source.id))
+    # The author's background and goal stay theirs: only the skill goes with the copy.
+    db.add(copy(source, Pathway, id=new_id, owner_id=user.id, source_pathway_id=source.id,
+                request={"text": source.request["text"]}))
     db.add_all(copy(s, PathwayStep, pathway_id=new_id) for s in source.steps)
     db.add_all(copy(b, PathwayBook, pathway_id=new_id) for b in source.books)
     await db.commit()

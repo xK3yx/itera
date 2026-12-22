@@ -20,7 +20,7 @@ from app.pathways.upsert import upsert
 from app.pathways.verify import verify_many
 from app.pathways.wikipedia import readings
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
-from app.services.resource_search import (RULES_VERSION, find_youtube, keywords, languages_in, short_query,
+from app.services.resource_search import (RULES_VERSION, find_youtube, is_exam_cram, keywords, languages_in, short_query,
                                           topic_language)
 
 logger = logging.getLogger(__name__)
@@ -271,7 +271,9 @@ async def fill_step(
 
     # Sharing only the skill's name isn't much: a video that also names the step's subject goes first.
     subject = keywords(step["title"]) - keywords(skill)
-    videos = sorted(videos, key=lambda v: -len(subject & keywords(v["title"])))
+    # Exam cramming stays last, as the search left it.
+    asked = f"{skill} {step['title']}"
+    videos = sorted(videos, key=lambda v: (is_exam_cram(v["title"], asked), -len(subject & keywords(v["title"]))))
     urls = [r["url"] for r in [*resources, *videos, *problem_sets, *practice]]
     alive = await verify_many(urls, client, db, lock=lock)
     async with lock:

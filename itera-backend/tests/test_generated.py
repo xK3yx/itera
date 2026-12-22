@@ -616,3 +616,14 @@ async def test_other_skills_keep_hands_on_tasks(llm, skill):
     await outline(skill, {"text": skill})
     prompt = fake.text().lower()
     assert "do at home with what they have" in prompt and "simulated" not in prompt
+
+
+async def test_exam_cramming_stays_last_even_when_it_names_the_step(db_session, monkeypatch):
+    async def find(client, key, query, language, **kwargs):
+        titles = ["Python Tutorial for Beginners", "Python Loops One Shot Revision"]
+        return [{"title": t, "url": f"https://www.youtube.com/watch?v={n}", "channel": t} for n, t in enumerate(titles)]
+
+    monkeypatch.setattr(generated, "find_youtube", find)
+    async with _client() as client:
+        draft = await fill_step(_step("Loops"), "python", [], {}, client, db_session, "key", platforms=PLATFORMS)
+    assert [v["title"] for v in draft.videos] == ["Python Tutorial for Beginners", "Python Loops One Shot Revision"]

@@ -70,6 +70,18 @@ describe('a review session', () => {
     expect(screen.queryByRole('button', { name: /Review the next/ })).not.toBeInTheDocument()
   })
 
+  it('cannot skip a card while its mark is being saved', async () => {
+    serve([due([card(1), card(2)])], undefined, {
+      'POST /api/progress/pathways/abc/steps/s1/recall': () => new Promise(() => {}),
+    })
+    const { user } = renderApp('/review')
+    await question(1)
+    await user.type(screen.getByRole('textbox', { name: /^Explain/ }), 'words')
+    await user.click(button('Flip the card'))
+    await user.click(button(/^Got it/))
+    expect(screen.queryByRole('button', { name: 'Skip this card' })).not.toBeInTheDocument()
+  })
+
   it.each([
     ['Partly', '1 card reviewed: 1 recalled.'],
     ['Missed', '1 card reviewed: 1 missed.'],

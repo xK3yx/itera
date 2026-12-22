@@ -3,13 +3,14 @@ import json
 import logging
 import uuid
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 from sqlalchemy import delete, func, select
 
-from app.guide import suggest
+from app.guide import context, suggest
 from app.models.llm_call_log import LLMCallLog
 from app.models.message import Message
 from app.models.pathway import Pathway, PathwayStep
@@ -503,3 +504,12 @@ async def test_an_empty_answer_is_a_failure(monkeypatch):
     providers(monkeypatch, [], [])
     with pytest.raises(RuntimeError):
         await collect(llm_tracker.tracked_llm_stream([], "guide"))
+
+
+@pytest.mark.parametrize("open_step", ["s1", None])
+def test_a_hands_on_task_has_no_link_to_give_the_guide(open_step):
+    step = SimpleNamespace(id="s1", position=1, title="Shaping", goal="Shape a loaf", key_points=[], resources=[],
+                           problem_sets=[{"name": "Shape two loaves", "task": True}])
+    pathway = SimpleNamespace(request={"text": "sourdough"}, title="Sourdough", steps=[step])
+    states = {"s1": {"state": "current", "last_mark": None}}
+    assert "Problem sets: Shape two loaves" in context.build(pathway, states, [], False, open_step)

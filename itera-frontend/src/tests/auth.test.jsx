@@ -145,6 +145,31 @@ describe('signing out', () => {
   })
 })
 
+describe('signing out with a learner\'s work on screen', () => {
+  const pathway = {
+    id: 'abc', skill: 'python', title: 'CS50P', kind: 'anchored', status: 'ready', before_you_start: [], books: [],
+    books_pending: false, review_enabled: true, formal_route: null, next_course: null, budget_note: null,
+    owned_by_me: true,
+    steps: [{ id: 's1', position: 1, title: 'Loops', goal: 'Goal', hours: 4, key_points: [], resources: [], problem_sets: [], book: null }],
+    progress: { review_enabled: true, steps: { s1: { state: 'recalled', entries: 1, checks: [] } } },
+  }
+
+  it.each(['/p/abc/step/1/recall', '/p/abc/step/1', '/journal'])('leaves %s for the start page', async (path) => {
+    useAuthStore.setState({ token: 't', user: { username: 'amina' } })
+    fakeApi({
+      'GET /api/pathways/abc': json(pathway),
+      'GET /api/progress/review/due': json({ due: [], next_due_at: null, total_due: 0, learned: 0, boxes: [] }),
+      'GET /api/progress/journal': json({ months: [], next_before: null }),
+    })
+    const { user, location } = renderApp(path)
+    await screen.findByRole('heading', { level: 1 })
+    await user.click(screen.getByRole('button', { name: 'amina' }))
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('heading', { name: 'What do you want to learn?' })).toBeInTheDocument()
+    expect(location.pathname).toBe('/')
+  })
+})
+
 describe('the password rule', () => {
   it('is shown under the field when signing up, not when signing in', () => {
     fakeApi()
