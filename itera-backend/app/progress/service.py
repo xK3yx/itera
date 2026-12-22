@@ -130,15 +130,20 @@ async def journal(db: AsyncSession, user: User, pid: str | None, before: datetim
     return {"months": months, "next_before": rows[limit - 1][0].created_at if len(rows) > limit else None}
 
 
+def due_cutoff(now: datetime, by: datetime | None) -> datetime:
+    """A card counts as due if it will be by `by`, such as the end of the learner's day: at most 24 hours ahead."""
+    if not by:
+        return now
+    by = by.astimezone(timezone.utc) if by.tzinfo else by.replace(tzinfo=timezone.utc)
+    return max(now, min(by, now + timedelta(hours=24)))
+
+
 async def due_cards(db: AsyncSession, user: User, now: datetime, limit: int, by: datetime | None = None) -> dict:
     """Cards to review, oldest first, with the totals per box. When none are due, when the next one will be.
 
-    `by` asks for what will be due by then, such as the end of the learner's day: at most 24 hours ahead.
+    `by` is as in due_cutoff.
     """
-    cutoff = now
-    if by:
-        by = by.astimezone(timezone.utc) if by.tzinfo else by.replace(tzinfo=timezone.utc)
-        cutoff = max(now, min(by, now + timedelta(hours=24)))
+    cutoff = due_cutoff(now, by)
 
     def reviewing(*columns):
         return (select(*columns).select_from(ReviewCard).join(Pathway, Pathway.id == ReviewCard.pathway_id)
@@ -167,8 +172,8 @@ async def due_cards(db: AsyncSession, user: User, now: datetime, limit: int, by:
             "boxes": boxes}
 
 
-async def pathway_totals(db: AsyncSession, user: User, now: datetime) -> dict[str, dict]:
-    """Per pathway id: steps recalled and learned, and cards due now. Pathways with neither are absent."""
+async def pathway_totals(db: AsyncSession, user: User, cutoff: datetime) -> dict[str, dict]:
+    """Per pathway id: steps recalled and learned, and cards due by `cutoff`. Pathways with neither are absent."""
     totals: dict[str, dict] = {}
 
     def row(pid):
@@ -181,7 +186,7 @@ async def pathway_totals(db: AsyncSession, user: User, now: datetime) -> dict[st
         row(pid)["recalled"] = steps
     for pid, learned, due in await db.execute(
         select(ReviewCard.pathway_id, func.count(ReviewCard.learned_at),
-               func.count().filter(ReviewCard.learned_at.is_(None), ReviewCard.due_at <= now, Pathway.review_enabled))
+               func.count().filter(ReviewCard.learned_at.is_(None), ReviewCard.due_at <= cutoff, Pathway.review_enabled))
         .join(Pathway, Pathway.id == ReviewCard.pathway_id)
         .where(ReviewCard.user_id == user.id).group_by(ReviewCard.pathway_id)
     ):

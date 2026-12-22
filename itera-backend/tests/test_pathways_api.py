@@ -446,3 +446,24 @@ async def test_a_tracked_copy_does_not_carry_the_authors_background(env):
     copy = (await env.client.post(f"/api/pathways/{pid}/track", headers=bob)).json()["id"]
     async with env.factory() as db:
         assert (await db.get(Pathway, copy)).request == {"text": (await db.get(Pathway, pid)).request["text"]}
+
+
+async def test_the_list_counts_cards_due_by_the_end_of_the_learners_day(env):
+    alice, _ = await _two_users(env)
+    pid = await _built(env, headers=alice)
+    step = (await _get(env, pid, alice))["steps"][0]["id"]
+    await env.client.post(f"/api/progress/pathways/{pid}/steps/{step}/recall",
+                          json={"text": "what I know", "mark": "got"}, headers=alice)
+    now = datetime.now(timezone.utc)
+    async with env.factory() as db:
+        card = (await db.execute(select(ReviewCard))).scalar_one()
+        card.due_at = now + timedelta(hours=2)
+        await db.commit()
+
+    async def due(**params):
+        (row,) = (await env.client.get("/api/pathways/", params=params, headers=alice)).json()
+        return row["due"]
+
+    assert await due() == 0
+    assert await due(by=(now + timedelta(hours=1)).isoformat()) == 0
+    assert await due(by=(now + timedelta(hours=3)).isoformat()) == 1

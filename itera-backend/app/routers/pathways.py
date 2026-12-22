@@ -13,7 +13,7 @@ from app.models.pathway import Pathway, PathwayBook, PathwayStep, new_public_id
 from app.models.user import User
 from app.pathways import service
 from app.pathways.stream import broadcaster
-from app.progress.service import pathway_progress, pathway_totals
+from app.progress.service import due_cutoff, pathway_progress, pathway_totals
 from app.schemas.pathways import ClaimRequest, PathwayRequest
 
 router = APIRouter(prefix="/api/pathways", tags=["Pathways"])
@@ -50,13 +50,14 @@ async def create(
 
 
 @router.get("/")
-async def list_mine(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+async def list_mine(by: datetime | None = None, user: User = Depends(get_current_user),
+                    db: AsyncSession = Depends(get_db)):
     query = (select(Pathway, func.count(PathwayStep.id))
              .outerjoin(PathwayStep)
              .where(Pathway.owner_id == user.id)
              .group_by(Pathway.id)
              .order_by(Pathway.created_at.desc()))
-    totals = await pathway_totals(db, user, datetime.now(timezone.utc))
+    totals = await pathway_totals(db, user, due_cutoff(datetime.now(timezone.utc), by))
     none = {"recalled": 0, "learned": 0, "due": 0}
     return [
         {"id": p.id, "title": p.title, "skill": p.skill, "kind": p.kind, "status": p.status, "created_at": p.created_at,

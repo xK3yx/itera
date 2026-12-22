@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { endOfToday } from '../lib/dates'
 import { read, write } from '../lib/storage'
 import useAuthStore from '../store/authStore'
 import { fakeApi, json } from './fakeApi'
@@ -35,6 +36,14 @@ describe('signed in', () => {
     expect(watercolour).toHaveTextContent('Still building')
     expect(watercolour).not.toHaveTextContent('recalled')
     expect(bookkeeping).toHaveTextContent("Couldn't be built")
+  })
+
+  it('asks for cards due by the end of the day, as the review box does', async () => {
+    signIn()
+    const api = fakeApi({ 'GET /api/pathways/': json(rows) })
+    renderApp('/pathways')
+    await items()
+    expect(api.of('GET', '/api/pathways/')[0].query.get('by')).toBe(endOfToday())
   })
 
   it('asks before deleting, and Keep it keeps it', async () => {

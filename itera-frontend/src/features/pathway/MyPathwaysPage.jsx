@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { pathwayQuery } from '../../hooks/usePathway'
 import { api } from '../../lib/api'
-import { onDay } from '../../lib/dates'
+import { endOfToday, onDay } from '../../lib/dates'
 import { devicePathways, forgetPathway } from '../../lib/devicePathways'
 import useAuthStore from '../../store/authStore'
 import Button from '../../ui/Button'
@@ -125,7 +125,7 @@ function Delete({ pathway, onDeleted }) {
 function AccountList({ onDeleted }) {
   const { data, error, refetch } = useQuery({
     queryKey: ['pathways'],
-    queryFn: ({ signal }) => api('/api/pathways/', { signal }),
+    queryFn: ({ signal }) => api(`/api/pathways/?by=${encodeURIComponent(endOfToday())}`, { signal }),
     staleTime: 0, // recalls and builds since the last visit
   })
   if (!data && error) {
