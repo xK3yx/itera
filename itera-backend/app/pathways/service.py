@@ -40,8 +40,8 @@ STEP_FIELDS = ("position", "title", "goal", "hours", "key_points", "resources", 
 class NoGeneratorError(Exception):
     def __init__(self, skill: str):
         super().__init__(
-            f'"{skill}" isn\'t in the course catalogue yet, and AI pathways need GROQ_API_KEY '
-            "or a local Ollama. Add one to .env and restart."
+            f'"{skill}" has no course in the catalogue, so AI has to write it, and none is set up. '
+            "Put a free Groq key in GROQ_API_KEY in the .env file, then run: docker compose up -d"
         )
 
 
@@ -50,15 +50,18 @@ def new_client() -> httpx.AsyncClient:
 
 
 async def llm_available() -> bool:
-    """A Groq key, or an Ollama that answers."""
+    """A Groq key, or an Ollama that has the model."""
     settings = get_settings()
     if settings.groq_api_key:
         return True
     try:
         async with httpx.AsyncClient() as client:
-            return (await client.get(f"{settings.ollama_base_url}/api/tags", timeout=1.0)).is_success
-    except (httpx.HTTPError, httpx.InvalidURL):
+            response = await client.get(f"{settings.ollama_base_url}/api/tags", timeout=1.0)
+        pulled = {model["name"] for model in response.raise_for_status().json()["models"]}
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
         return False
+    wanted = settings.ollama_model
+    return (wanted if ":" in wanted else f"{wanted}:latest") in pulled
 
 
 async def load_courses(db: AsyncSession) -> list[Course]:

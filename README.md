@@ -88,11 +88,11 @@ Keep your keys private. `.env` is never committed to Git. After changing it, run
 
 - Pathways built on a catalogue course still work, with their problem sets and books.
 - Recall, self-check, the review box, the journal and printing all work.
-- Skills with no course can't be built, and there is no AI feedback and no guide.
+- Skills with no course can't be built (the page says so and asks for a key), and there is no AI feedback and no guide.
 
 **Without a YouTube key:** AI-written pathways have no videos. They still have reading, books and something to practise. Course pathways keep their lectures.
 
-**Ollama instead of Groq:** if you run [Ollama](https://ollama.com) on the same computer, Itera can use it. Run `ollama pull qwen2.5:7b`, and set `LLM_PRIMARY=ollama` in `.env`. It is slower, and needs a fairly powerful computer.
+**Ollama instead of Groq:** if you run [Ollama](https://ollama.com) on the same computer, Itera can use it. Run `ollama pull qwen2.5:7b`, and set `LLM_PRIMARY=ollama` in `.env`. Itera uses Ollama only once that model has been downloaded. It is slower, and needs a fairly powerful computer.
 
 ## Other settings
 

@@ -220,8 +220,8 @@ async def test_no_llm_and_an_unknown_skill_is_a_503(env):
     res = await env.client.post("/api/pathways/", json={"text": "knitting"})
     assert res.status_code == 503
     assert res.json()["detail"] == (
-        '"knitting" isn\'t in the course catalogue yet, and AI pathways need GROQ_API_KEY or a local Ollama. '
-        "Add one to .env and restart.")
+        '"knitting" has no course in the catalogue, so AI has to write it, and none is set up. '
+        "Put a free Groq key in GROQ_API_KEY in the .env file, then run: docker compose up -d")
     assert (await _get(env, await _built(env, "python")))["status"] == "ready"
 
 
