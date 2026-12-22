@@ -17,7 +17,10 @@ logger = logging.getLogger(__name__)
 MAX_AGE = timedelta(days=7)
 # A network error, a rate limit or a server error says little about the link: ask again soon.
 TRANSIENT_MAX_AGE = timedelta(hours=1)
-TIMEOUT_S = 5.0
+TIMEOUT_S = 5.0  # for each connect or read
+TOTAL_S = 10.0  # for one link, redirects and a second try included
+MAX_BYTES = 3 * 1024 * 1024
+MAX_REDIRECTS = 20
 HEAD_REFUSED = {403, 405, 501}
 
 # (host substring, body substring): pages that answer 200 for something that is gone.
@@ -39,21 +42,40 @@ def is_transient(status: int | None) -> bool:
     return status is None or status == 429 or status >= 500
 
 
+async def _ask(client: httpx.AsyncClient, method: str, url: str, markers: list[str]) -> tuple[int, bool]:
+    """(final status, whether the page holds a marker). The body is read only when there are markers
+    to look for, and no further than MAX_BYTES."""
+    request = client.build_request(method, url, timeout=TIMEOUT_S)
+    # Followed by hand: httpx would read each redirect's body in full.
+    for _ in range(MAX_REDIRECTS + 1):
+        response = await client.send(request, stream=True, follow_redirects=False)
+        try:
+            if response.next_request is not None:
+                request = response.next_request
+                continue
+            body = bytearray()
+            if markers and method == "GET" and response.is_success:
+                async for chunk in response.aiter_bytes():
+                    body += chunk
+                    if len(body) >= MAX_BYTES:
+                        break
+            return response.status_code, any(marker.encode() in body for marker in markers)
+        finally:
+            await response.aclose()
+    raise httpx.TooManyRedirects("too many redirects", request=request)
+
+
 async def _fetch(url: str, client: httpx.AsyncClient) -> tuple[bool, int | None]:
-    """(ok, final status). Status is None when no response arrived."""
+    """(ok, final status). Status is None when no response arrived in time."""
     try:
         host = urlsplit(url).hostname or ""
         soft = [text for part, text in SOFT_404 if part in host]
-        options = {"follow_redirects": True, "timeout": TIMEOUT_S}
-        if soft:
-            resp = await client.get(url, **options)
-        else:
-            resp = await client.head(url, **options)
-            if resp.status_code in HEAD_REFUSED:
-                resp = await client.get(url, **options)
-        ok = resp.is_success and not any(text in resp.text for text in soft)
-        return ok, resp.status_code
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as e:
+        async with asyncio.timeout(TOTAL_S):
+            status, gone = await _ask(client, "GET" if soft else "HEAD", url, soft)
+            if not soft and status in HEAD_REFUSED:
+                status, gone = await _ask(client, "GET", url, soft)
+        return 200 <= status < 300 and not gone, status
+    except (TimeoutError, httpx.HTTPError, httpx.InvalidURL, ValueError) as e:
         logger.info("[Verify] %s failed: %s", url, type(e).__name__)
         return False, None
 

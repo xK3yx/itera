@@ -1,9 +1,12 @@
+import asyncio
+import time
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 
 from app.models.link_check import LinkCheck
+from app.pathways import verify
 from app.pathways.verify import verify_many, verify_url
 
 pytestmark = pytest.mark.asyncio
@@ -116,3 +119,96 @@ async def test_youtube_soft_404_in_another_language(db_session, url):
     body = '"playabilityStatus":{"status":"ERROR","reason":"এই ভিডিও উপলভ্য নেই"'
     async with _client(lambda request: httpx.Response(200, text=body)) as client:
         assert await verify_url(url, client, db_session) is False
+
+
+# ---------- Limits on one check ----------
+
+class Body(httpx.AsyncByteStream):
+    """A page that keeps count of how much of it was asked for."""
+
+    def __init__(self, chunk=b"x" * 65536, chunks=1000, start=b""):
+        self.chunk, self.chunks, self.start, self.read = chunk, chunks, start, 0
+
+    async def __aiter__(self):
+        for n in range(self.chunks):
+            piece = self.start + self.chunk if n == 0 else self.chunk
+            self.read += len(piece)
+            yield piece
+
+
+VIDEO = "https://www.youtube.com/watch?v=abc"
+
+
+async def test_reading_stops_after_three_megabytes(db_session):
+    body = Body()  # 64 MB
+    async with _client(lambda request: httpx.Response(200, stream=body)) as client:
+        assert await verify_url(VIDEO, client, db_session) is True
+    assert body.read <= verify.MAX_BYTES + len(body.chunk)
+
+
+async def test_a_gone_video_is_still_seen_late_in_a_large_page(db_session):
+    body = Body(chunks=30, start=b"")
+    gone = b'"playabilityStatus":{"status":"ERROR"'
+
+    class Late(Body):
+        async def __aiter__(self):
+            async for piece in body:
+                yield piece
+            yield gone
+
+    async with _client(lambda request: httpx.Response(200, stream=Late())) as client:
+        assert await verify_url(VIDEO, client, db_session) is False
+
+
+@pytest.mark.parametrize("head_status", [200, 405])
+async def test_the_body_is_not_read_when_the_status_decides(db_session, head_status):
+    body = Body()
+
+    def handler(request):
+        if request.method == "HEAD":
+            return httpx.Response(head_status)
+        return httpx.Response(200, stream=body)
+
+    async with _client(handler) as client:
+        assert await verify_url(URL, client, db_session) is True
+    assert body.read == 0
+
+
+async def test_a_redirects_body_is_not_read_either(db_session):
+    body = Body()
+
+    def handler(request):
+        if request.url.path == "/page":
+            return httpx.Response(302, headers={"location": "/there"}, stream=body)
+        return httpx.Response(200)
+
+    async with _client(handler) as client:
+        assert await verify_url(URL, client, db_session) is True
+    assert body.read == 0
+
+
+async def test_endless_redirects_end(db_session):
+    seen = []
+
+    def handler(request):
+        seen.append(1)
+        return httpx.Response(302, headers={"location": f"/{len(seen)}"})
+
+    async with _client(handler) as client:
+        assert await verify_url(URL, client, db_session) is False
+    assert len(seen) <= verify.MAX_REDIRECTS + 1
+
+
+async def test_one_link_has_a_time_limit_in_total_redirects_included(db_session, monkeypatch):
+    monkeypatch.setattr(verify, "TOTAL_S", 0.3)
+
+    async def handler(request):
+        await asyncio.sleep(0.1)  # each hop is well inside its own timeout
+        return httpx.Response(302, headers={"location": f"/{int(request.url.path.strip('/') or 0) + 1}"}
+                              if request.url.path != "/page" else {"location": "/1"})
+
+    started = time.perf_counter()
+    async with _client(handler) as client:
+        assert await verify_url(URL, client, db_session) is False
+    assert time.perf_counter() - started < 1.5
+    assert (await db_session.get(LinkCheck, URL)).status is None  # asked again soon, like a timeout
