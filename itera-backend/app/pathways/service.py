@@ -87,7 +87,7 @@ async def create_pathway(db: AsyncSession, request: PathwayRequest, owner_id) ->
 # ---------- Building ----------
 
 def step_payload(step) -> dict:
-    return {name: getattr(step, name) for name in STEP_FIELDS}
+    return {"id": str(step.id), **{name: getattr(step, name) for name in STEP_FIELDS}}
 
 
 def book_payload(book) -> dict:
