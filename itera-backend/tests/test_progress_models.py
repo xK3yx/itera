@@ -170,3 +170,26 @@ async def test_migration_upgrades_downgrades_and_cascades_on_postgres():
                f"VALUES ('{uuid.uuid4()}', '{chat}', 'user', 'hi', 1)")
     await _sql(f"DELETE FROM pathways WHERE id = '{PID}'")
     assert await _sql("SELECT count(*) FROM messages") == [(0,)]
+
+
+@pytest.mark.skipif(not POSTGRES, reason="set TEST_POSTGRES_URL to test the migration")
+@pytest.mark.asyncio
+async def test_migration_clears_learner_text_already_in_the_call_log():
+    await _sql("DROP SCHEMA public CASCADE")
+    await _sql("CREATE SCHEMA public")
+    _alembic("upgrade", "k7l8m9n0o1p2")
+    for call_type, error in (("guide", "'bad request: my words'"), ("recall_feedback", "NULL"),
+                             ("step_outline", "'kept'")):
+        await _sql(
+            "INSERT INTO llm_call_logs (id, call_type, model_used, provider, prompt_messages, raw_response, "
+            "parsed_successfully, latency_ms, tokens_total, error_message, hallucination_flags) VALUES "
+            f"('{uuid.uuid4()}', '{call_type}', 'm', 'groq', '[{{\"content\": \"my words\"}}]', 'my words', "
+            f"true, 12, 34, {error}, '[{{\"value\": \"my words\"}}]')")
+    _alembic("upgrade", "head")
+    rows = await _sql("SELECT call_type, prompt_messages, raw_response, error_message, hallucination_flags, "
+                      "latency_ms, tokens_total FROM llm_call_logs ORDER BY call_type")
+    assert [tuple(r) for r in rows] == [
+        ("guide", [], "", "removed", None, 12, 34),
+        ("recall_feedback", [], "", None, None, 12, 34),
+        ("step_outline", [{"content": "my words"}], "my words", "kept", [{"value": "my words"}], 12, 34),
+    ]

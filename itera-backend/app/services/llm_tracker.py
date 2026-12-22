@@ -157,6 +157,10 @@ _PROVIDER_STREAMS = {"ollama": _stream_ollama, "groq": _stream_groq}
 
 # ---------- Logging ----------
 
+# These calls carry what a learner wrote. Their log rows keep the metrics only: the rows outlive the
+# pathway and are not removed when the learner deletes it.
+LEARNER_TEXT_CALLS = {"recall_feedback", "guide"}
+
 def _record(db, log_id, call_type, messages, raw_response, model_used, provider_used, start_time,
             parsed_ok, error_msg, roadmap_id=None, topic_id=None) -> tuple[int, int]:
     """One console line and, when there is a session, one llm_call_logs row. Returns (latency, tokens)."""
@@ -179,6 +183,11 @@ def _record(db, log_id, call_type, messages, raw_response, model_used, provider_
     )
     if flag_count:
         logger.warning("[LLM] Hallucination flags: %s", hallucination_flags)
+
+    if call_type in LEARNER_TEXT_CALLS:
+        # The flags and a provider's error can both quote the text.
+        messages, raw_response, hallucination_flags = [], "", []
+        error_msg = "call failed" if error_msg else None
 
     # DB log — if session provided
     if db is not None:

@@ -309,6 +309,63 @@ async def test_extract_keeps_three_books():
     assert len(suggest.extract(f"```books\n{block}\n```")[2]) == 3
 
 
+# ---------- What the call log keeps ----------
+
+SECRET = "my own words about loops"
+
+
+def assert_metrics_only(log, success):
+    kept = json.dumps([log.prompt_messages, log.raw_response, log.error_message, log.hallucination_flags])
+    assert SECRET not in kept and "2030" not in kept
+    assert (log.prompt_messages, log.raw_response) == ([], "")
+    assert log.parsed_successfully is success
+    assert log.model_used and log.provider and log.latency_ms is not None and log.tokens_total > 0
+    assert bool(log.error_message) is not success
+
+
+@pytest.mark.parametrize("fails", [False, True])
+@pytest.mark.parametrize("call_type", ["guide", "recall_feedback"])
+async def test_the_log_keeps_no_learner_text(monkeypatch, db_session, call_type, fails):
+    """A provider's error can quote the request, so it is not kept either."""
+    messages = [{"role": "user", "content": SECRET}]
+    reply = f"You said: {SECRET}. Come back in 2030."
+
+    async def stream(messages, temperature, max_tokens):
+        yield reply
+        if fails:
+            raise RuntimeError(f"bad request: {SECRET}")
+
+    async def call(messages, temperature, max_tokens):
+        if fails:
+            raise RuntimeError(f"bad request: {SECRET}")
+        return reply, "some-model", "groq"
+
+    if call_type == "guide":  # streamed
+        monkeypatch.setattr(llm_tracker, "_PROVIDER_STREAMS", {"groq": stream, "ollama": stream})
+        run = collect(llm_tracker.tracked_llm_stream(messages, call_type, db=db_session))
+    else:
+        monkeypatch.setattr(llm_tracker, "_PROVIDER_CALLS", {"groq": call, "ollama": call})
+        run = llm_tracker.tracked_llm_call(messages, call_type, db=db_session)
+    if fails:
+        with pytest.raises(RuntimeError):
+            await run
+    else:
+        await run
+    await db_session.commit()
+    assert_metrics_only((await db_session.scalars(select(LLMCallLog))).one(), not fails)
+
+
+async def test_other_calls_keep_their_text(monkeypatch, db_session):
+    async def call(messages, temperature, max_tokens):
+        return "an answer", "some-model", "groq"
+
+    monkeypatch.setattr(llm_tracker, "_PROVIDER_CALLS", {"groq": call, "ollama": call})
+    await llm_tracker.tracked_llm_call([{"role": "user", "content": "a skill"}], "step_outline", db=db_session)
+    await db_session.commit()
+    log = (await db_session.scalars(select(LLMCallLog))).one()
+    assert (log.prompt_messages[0]["content"], log.raw_response) == ("a skill", "an answer")
+
+
 # ---------- The tracked stream ----------
 
 async def collect(stream):
@@ -334,7 +391,7 @@ def providers(monkeypatch, groq, ollama):
 
 async def test_stream_falls_back_before_the_first_token(monkeypatch, db_session):
     providers(monkeypatch, [RuntimeError("429")], ["ok"])
-    assert await collect(llm_tracker.tracked_llm_stream([], "guide", db=db_session)) == ["ok"]
+    assert await collect(llm_tracker.tracked_llm_stream([], "other", db=db_session)) == ["ok"]
     await db_session.commit()
     log = (await db_session.scalars(select(LLMCallLog))).one()
     assert (log.provider, log.raw_response, log.parsed_successfully) == ("ollama", "ok", True)
@@ -344,7 +401,7 @@ async def test_stream_does_not_switch_models_mid_answer(monkeypatch, db_session)
     providers(monkeypatch, ["half ", RuntimeError("cut")], ["another answer"])
     got = []
     with pytest.raises(RuntimeError):
-        async for piece in llm_tracker.tracked_llm_stream([], "guide", db=db_session):
+        async for piece in llm_tracker.tracked_llm_stream([], "other", db=db_session):
             got.append(piece)
     assert got == ["half "]
     await db_session.commit()
