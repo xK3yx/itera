@@ -5,6 +5,7 @@ import uuid
 import pytest
 
 from app.pathways import service as pathway_service
+from app.progress import feedback
 from app.services import llm_tracker
 from app.services.llm_client import DailyLimitError
 from tests.test_recall_api import progress, recall, seed
@@ -149,11 +150,70 @@ async def test_only_the_entry_owner(client, db_session, llm):
     assert llm.calls == []
 
 
-def test_a_point_that_lists_several_items_needs_most_of_them():
-    from app.progress.feedback import SYSTEM
-    prompt = SYSTEM.lower()
-    assert "lists several items" in prompt and "only if the learner shows most of them" in prompt
-    assert "advice names the missing ones" in prompt
+def _listed(point, **said):
+    return {"point": point, "items": [{"item": item, "mentioned": m} for item, m in said.items()]}
+
+
+CLASSES = "Common complexity classes (O(1), O(log n), O(n), O(n log n), O(n\u00b2))"
+
+
+@pytest.fixture
+def classes(monkeypatch):
+    """Grades one listed point, with the model calling it covered whatever was mentioned."""
+    async def run(mentioned, advice="Nothing."):
+        items = ["O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n\u00b2)"]
+
+        async def reply(messages, **kwargs):
+            return {"covered": [0], "missed": [], "praise": "You named growth rates.", "advice": advice,
+                    "lists": [{"point": 0, "items": [{"item": i, "mentioned": i in mentioned} for i in items]}]}
+
+        monkeypatch.setattr(feedback, "tracked_llm_call_with_json_retry", reply)
+        return await feedback.grade([CLASSES], "O(n) and O(n^2)", None)
+
+    return run
+
+
+async def test_two_of_five_listed_items_is_missed_and_the_rest_are_named(classes):
+    result = await classes({"O(n)", "O(n\u00b2)"})
+    assert (result["covered"], result["missed"]) == ([], [0])
+    assert result["advice"] == "Still to recall: O(1), O(log n), O(n log n)."
+
+
+async def test_more_than_half_is_covered_and_what_is_left_is_still_named(classes):
+    result = await classes({"O(1)", "O(n)", "O(n\u00b2)"})
+    assert (result["covered"], result["missed"]) == ([0], [])
+    assert result["advice"] == "Still to recall: O(log n), O(n log n)."
+
+
+async def test_every_listed_item_leaves_only_praise(classes):
+    result = await classes({"O(1)", "O(log n)", "O(n)", "O(n log n)", "O(n\u00b2)"})
+    assert (result["covered"], result["advice"]) == ([0], "You named growth rates.")
+
+
+async def test_exactly_half_is_missed_and_other_advice_is_kept(client, db_session, llm):
+    alice, _, _, entry_id = await entry(client, db_session)
+    llm.say({"covered": [0, 1], "missed": [2, 3], "advice": "Say what c means.",
+             "lists": [_listed(1, push=True, pop=False)]})
+    got = (await ask(client, entry_id, alice)).json()["feedback"]
+    assert (got["covered"], got["missed"]) == ([0], [1, 2, 3])
+    assert got["advice"] == "Still to recall: pop. Say what c means."
+
+
+@pytest.mark.parametrize("lists", [
+    None, "all", [None], [_listed(9, a=False, b=False)], [_listed(0, only=False)],
+    [{"point": 0, "items": [{"item": "a", "mentioned": "no"}, {"item": "b", "mentioned": "no"}]}],
+])
+async def test_an_unusable_list_leaves_the_models_grade(client, db_session, llm, lists):
+    alice, _, _, entry_id = await entry(client, db_session)
+    llm.say({"covered": [0], "missed": [1, 2, 3], "advice": "Say b.", "lists": lists})
+    got = (await ask(client, entry_id, alice)).json()["feedback"]
+    assert (got["covered"], got["advice"]) == ([0], "Say b.")
+
+
+def test_the_prompt_asks_for_the_items_and_leaves_the_count_to_the_code():
+    prompt = feedback.SYSTEM.lower()
+    assert '"lists"' in prompt and '"mentioned"' in prompt
+    assert "most of them" not in prompt and "advice names the missing ones" not in prompt
 
 
 async def test_a_used_up_day_is_said_instead_of_a_general_error(client, db_session, llm):
