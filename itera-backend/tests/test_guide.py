@@ -247,6 +247,20 @@ async def test_the_open_step_must_be_on_this_pathway(client, db_session, model):
     assert model.calls == [] and await count(db_session, Message) == 0
 
 
+async def test_asking_again_after_a_dropped_reply_saves_the_question_once(client, db_session, model):
+    alice, _ = await seed(db_session, client)
+    model.chunks = [RuntimeError("cut")]
+    await events(client, alice, "Why loops?")
+    model.chunks = ["Because."]
+    await events(client, alice, "Why loops?")
+    assert [(m["role"], m["content"]) for m in await conversation(client, alice)] == [
+        ("user", "Why loops?"), ("assistant", "Because.")]
+    assert [m["role"] for m in model.calls[-1]] == ["system", "user"]  # nor is it sent to the model twice
+
+    await events(client, alice, "Why loops?")  # asked again once answered: a new question
+    assert [m["role"] for m in await conversation(client, alice)] == ["user", "assistant"] * 2
+
+
 async def test_notes_are_included_when_ticked(client, db_session, model):
     alice, _ = await seed(db_session, client)
     await events(client, alice, include_notes=True)

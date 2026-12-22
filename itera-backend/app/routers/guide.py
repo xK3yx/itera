@@ -54,7 +54,9 @@ def _messages_query(user: User, pid: str):
 
 
 async def _ask(db: AsyncSession, pathway: Pathway, user: User, question: str) -> tuple[uuid.UUID, list[Message], int]:
-    """Save the question in the pathway's chat, created on first use. Returns (chat id, history, order)."""
+    """Save the question in the pathway's chat, created on first use. Returns (chat id, history, order).
+
+    A last message that is this question with no answer (the reply was lost) is used again."""
     # Locked so two first questions at once can't make two chats or take the same place in one.
     await db.execute(select(Pathway.id).where(Pathway.id == pathway.id).with_for_update())
     chat = await db.scalar(select(Session).where(Session.user_id == user.id, Session.pathway_id == pathway.id)
@@ -64,9 +66,12 @@ async def _ask(db: AsyncSession, pathway: Pathway, user: User, question: str) ->
         db.add(chat)
         await db.flush()
     history = list(await db.scalars(_messages_query(user, pathway.id).order_by(Message.order.desc()).limit(HISTORY)))
-    order = history[0].order + 1 if history else 1
-    db.add(Message(id=uuid.uuid4(), session_id=chat.id, role="user", content=question, order=order,
-                   created_at=datetime.now(timezone.utc)))
+    if history and history[0].role == "user" and history[0].content == question:
+        order = history.pop(0).order
+    else:
+        order = history[0].order + 1 if history else 1
+        db.add(Message(id=uuid.uuid4(), session_id=chat.id, role="user", content=question, order=order,
+                       created_at=datetime.now(timezone.utc)))
     return chat.id, history[::-1], order
 
 

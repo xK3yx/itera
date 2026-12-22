@@ -144,7 +144,9 @@ export default function GuidePanel({ pid, step, open, onClose }) {
         ))}
         {pending && (
           <>
-            <Message role="user" content={pending.question} />
+            {!(messages.at(-1)?.role === 'user' && messages.at(-1).content === pending.question) && (
+              <Message role="user" content={pending.question} />
+            )}
             {pending.reply ? (
               <Message role="assistant" content={pending.reply} links={null} />
             ) : (

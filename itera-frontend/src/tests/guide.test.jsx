@@ -194,6 +194,17 @@ describe('a reply', () => {
     expect(send()).toBeEnabled()
   })
 
+  it('shows a question once when it is asked again after its reply was lost', async () => {
+    serve({ 'GET /api/guide/pathways/abc': () => json([{ role: 'user', content: 'What are loops?' }]) })
+    const { user } = await open()
+    await screen.findByText('What are loops?')
+    await user.type(box(), 'What are loops?{Enter}')
+    expect(within(screen.getByRole('log')).getAllByText('What are loops?')).toHaveLength(1)
+    await say(['token', { text: 'Repeats.' }], ['done', { message_id: 'm', links: [], books: [] }])
+    expect(within(screen.getByRole('log')).getAllByText('What are loops?')).toHaveLength(1)
+    expect(panel()).toHaveTextContent('Repeats.')
+  })
+
   it('puts the question back when it could not be sent', async () => {
     serve({ 'POST /api/guide/pathways/abc': json({ detail: 'The guide needs a Groq key or a local Ollama.' }, 503) })
     await ask()

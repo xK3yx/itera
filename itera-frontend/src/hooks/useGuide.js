@@ -25,7 +25,13 @@ export function useGuide(pid) {
   async function send(question, includeNotes, stepId) {
     const { signal } = (controller.current = new AbortController())
     const asked = { role: 'user', content: question }
-    const add = (...messages) => queryClient.setQueryData(queryKey, (old) => [...(old ?? []), ...messages])
+    // The API reuses a question whose reply was lost, so it isn't listed twice.
+    const add = (...messages) =>
+      queryClient.setQueryData(queryKey, (old = []) => {
+        const last = old.at(-1)
+        const repeat = last?.role === 'user' && last.content === question
+        return [...old, ...(repeat ? messages.slice(1) : messages)]
+      })
     let reply = ''
     setError(null)
     setPending({ question, reply })
