@@ -50,6 +50,7 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+      - run: node scripts/check-size.js
 
   docker:
     runs-on: ubuntu-latest

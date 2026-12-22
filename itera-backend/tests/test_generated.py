@@ -38,6 +38,15 @@ class FakeLLM:
         return " ".join(m["content"] for m in self.calls[call][0])
 
 
+@pytest.fixture(autouse=True)
+def no_real_model(monkeypatch):
+    """Nothing here may reach a provider; a video is then chosen by ranking."""
+    async def unavailable(*args, **kwargs):
+        raise RuntimeError("no model in tests")
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", unavailable)
+
+
 @pytest.fixture
 def llm(monkeypatch):
     def install(*replies):
@@ -348,7 +357,7 @@ async def test_the_prompt_asks_for_titles_not_links(llm):
 
 
 async def test_a_youtube_error_still_builds_the_step(db_session, monkeypatch):
-    async def quota(*args):
+    async def quota(*args, **kwargs):
         raise RuntimeError("YouTube search returned 403")
 
     monkeypatch.setattr(generated, "find_youtube", quota)
@@ -361,8 +370,9 @@ async def test_a_youtube_error_still_builds_the_step(db_session, monkeypatch):
 async def test_one_video_is_added_and_cached(db_session, monkeypatch):
     searches = []
 
-    async def find(client, key, query, language):
+    async def find(client, key, query, language, limit, learner):
         searches.append(query)
+        assert (limit, learner) == (5, "watercolour")
         return [{"title": "Washes course", "url": "https://www.youtube.com/watch?v=abc", "channel": "Art"},
                 {"title": "Second", "url": "https://www.youtube.com/watch?v=def", "channel": "Art"}]
 
@@ -371,7 +381,8 @@ async def test_one_video_is_added_and_cached(db_session, monkeypatch):
         for _ in range(2):
             draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
                                     platforms=PLATFORMS)
-    assert [r["kind"] for r in draft.resources] == ["video"]
+    assert [v["title"] for v in draft.videos] == ["Washes course", "Second"]
+    assert draft.resources == []  # which one the step shows depends on the steps before it
     assert len(searches) == 1 and "watercolour" in searches[0]
 
 
@@ -446,7 +457,7 @@ async def test_the_language_rule_is_there_when_one_is_named(llm):
 
 
 async def test_a_slow_video_lookup_does_not_hold_the_step(db_session, monkeypatch):
-    async def slow(*args):
+    async def slow(*args, **kwargs):
         await asyncio.sleep(5)
 
     monkeypatch.setattr(generated, "find_youtube", slow)
@@ -481,3 +492,282 @@ async def test_the_contact_can_be_set_in_env(tmp_path, monkeypatch):
     env.write_text("WIKIPEDIA_CONTACT=\n")
     assert load_settings(env, tmp_path).wikipedia_contact == "https://github.com/xK3yx/itera"
     assert "WIKIPEDIA_CONTACT" in (Path(__file__).parents[2] / ".env.example").read_text(encoding="utf-8")
+
+
+def _videos(*ids):
+    async def find(client, key, query, language, **kwargs):
+        return [{"title": i, "url": f"https://www.youtube.com/watch?v={i}", "channel": i} for i in ids]
+
+    return find
+
+
+def _shown(draft):
+    return [[r["title"] for r in s.resources if r["kind"] == "video"] for s in draft.steps]
+
+
+@pytest.mark.parametrize("found, dead, expected", [
+    (("a", "b", "c"), (), [["a"], ["b"], ["c"], ["a"], ["a"], ["a"]]),
+    (("a", "b"), ("a",), [["b"]] * 6),
+    ((), (), [[]] * 6),
+])
+async def test_each_step_gets_the_best_video_not_yet_used(db_session, llm, monkeypatch, found, dead, expected):
+    llm(_outline())
+    monkeypatch.setattr(generated, "find_youtube", _videos(*found))
+    dead = [f"https://www.youtube.com/watch?v={i}" for i in dead]
+    draft, _ = await _build(db_session, {"text": "watercolour"}, dead=dead, yt_key="key")
+    assert _shown(draft) == expected
+
+
+async def test_the_plan_respects_the_learners_equipment(llm):
+    fake = llm(_outline())
+    await outline("portrait photography", {"text": "portrait photography", "background": "I only have a phone"})
+    prompt = fake.text().lower()
+    assert "equipment" in prompt and "with what they have" in prompt
+
+
+@pytest.mark.parametrize("written, shown", [
+    ("Self-Study Pathway: Portrait Photography", "Portrait Photography"),
+    ("Self\u2011Study Pathway for Nursing", "Nursing"),
+    ("Watercolour Painting Self-Study Pathway", "Watercolour Painting"),
+    ("Bookkeeping \u2013 Self Study Plan", "Bookkeeping"),
+    ("Self-Study Pathway", "Nursing"),
+    ("Self\u2011Guided Watercolour Painting Pathway", "Watercolour Painting"),
+    ("Self-Paced Guide to Bookkeeping", "Bookkeeping"),
+    ("Pathway to Junior Data Analyst", "Pathway to Junior Data Analyst"),
+])
+async def test_the_title_is_plain(llm, written, shown):
+    fake = llm(_outline(title=written))
+    assert (await outline("nursing", {"text": "nursing"}))["title"] == shown
+    assert "plain" in fake.text()
+
+
+TASK = "Photograph one person by a window and again facing it, then compare the two"
+
+
+def _tasked(task=TASK, titles=None):
+    reply = _outline(titles)
+    for step in reply["steps"]:
+        step["task"] = task
+    return reply
+
+
+def _tasks(draft):
+    return [[s["name"] for s in step.problem_sets if s.get("task")] for step in draft.steps]
+
+
+async def test_a_step_with_nothing_to_practise_gets_the_hands_on_task(db_session, llm):
+    llm(_tasked())
+    draft, _ = await _build(db_session, {"text": "portrait photography"})
+    assert [s.problem_sets for s in draft.steps] == [[{"name": TASK, "task": True}]] * 6
+
+
+async def test_only_problem_sets_replace_the_task(db_session, llm):
+    llm(_tasked(titles=["File I/O", "Topic 2", "Topic 3", "Topic 4", "Topic 5", "Topic 6"]))
+    course = Course(id="cs50p", title="CS50P", institution="Harvard", tags=["python"])
+    unit = CourseUnit(position=1, title="File I/O", url="https://c.example/io",
+                      problem_sets=[{"name": "Lines", "url": "https://c.example/lines"}])
+    draft, _ = await _build(db_session, {"text": "python"}, courses=[course], units={"cs50p": [unit]})
+    assert [bool(t) for t in _tasks(draft)] == [False, True, True, True, True, True]
+    assert draft.steps[0].problem_sets == unit.problem_sets
+
+
+async def test_a_general_practice_site_does_not_hide_the_task(db_session, llm):
+    llm(_tasked())
+    draft, _ = await _build(db_session, {"text": "python"})
+    assert any(r["kind"] == "practice" for r in draft.steps[0].resources)
+    assert all(_tasks(draft))
+
+
+@pytest.mark.parametrize("written, stored", [
+    ("", None), (None, None), (["a list"], None), ("  Sketch a pear.  ", "Sketch a pear."),
+])
+async def test_the_task_is_optional_and_tidied(llm, written, stored):
+    llm(_tasked(written))
+    result = await outline("drawing", {"text": "drawing"})
+    assert result["steps"][0]["task"] == (stored or "")
+
+
+async def test_a_long_task_is_cut_at_a_word(llm):
+    llm(_tasked("sketch " * 40))
+    task = (await outline("drawing", {"text": "drawing"}))["steps"][0]["task"]
+    assert len(task) <= 160 and task.endswith("sketch\u2026")
+
+
+async def test_the_prompt_asks_for_a_safe_task_with_what_they_have(llm):
+    fake = llm(_outline())
+    await outline("cooking", {"text": "cooking"})
+    prompt = fake.text()
+    assert '"task"' in prompt and "160" in prompt and "at home" in prompt
+    assert "unsafe" in prompt and "observation" in prompt
+
+
+async def test_a_video_about_the_step_is_preferred_to_one_that_only_names_the_skill(db_session, monkeypatch):
+    async def find(client, key, query, language, **kwargs):
+        titles = ["Chinese painting for beginners", "Watercolour landscapes step by step", "Watercolour painting"]
+        return [{"title": t, "url": f"https://www.youtube.com/watch?v={n}", "channel": t} for n, t in enumerate(titles)]
+
+    monkeypatch.setattr(generated, "find_youtube", find)
+    async with _client() as client:
+        draft = await fill_step(_step("Landscape Foundations"), "watercolour painting", [], {}, client, db_session,
+                                "key", platforms=PLATFORMS)
+    assert [v["title"] for v in draft.videos] == [
+        "Watercolour landscapes step by step", "Chinese painting for beginners", "Watercolour painting"]
+
+
+@pytest.mark.parametrize("skill", ["nursing", "become a doctor", "electrician", "physiotherapy", "house wiring", "mechanical engineering"])
+async def test_a_skill_with_a_gated_formal_route_only_gets_paper_tasks(llm, skill):
+    fake = llm(_outline())
+    await outline(skill, {"text": skill})
+    prompt = fake.text().lower()
+    assert "reading, observation or paper" in prompt
+    assert "measure or treat a body" in prompt and "wiring" in prompt and "simulated" in prompt
+    assert "do at home with what they have" not in prompt  # the hands-on wording is not sent at all
+
+
+# Routes that are never gated (accounting, carpentry, computer science) count as other skills.
+@pytest.mark.parametrize("skill", ["watercolour", "accounting", "carpentry", "computer science"])
+async def test_other_skills_keep_hands_on_tasks(llm, skill):
+    fake = llm(_outline())
+    await outline(skill, {"text": skill})
+    prompt = fake.text().lower()
+    assert "do at home with what they have" in prompt and "simulated" not in prompt
+
+
+async def test_exam_cramming_stays_last_even_when_it_names_the_step(db_session, monkeypatch):
+    async def find(client, key, query, language, **kwargs):
+        titles = ["Python Tutorial for Beginners", "Python Loops One Shot Revision"]
+        return [{"title": t, "url": f"https://www.youtube.com/watch?v={n}", "channel": t} for n, t in enumerate(titles)]
+
+    monkeypatch.setattr(generated, "find_youtube", find)
+    async with _client() as client:
+        draft = await fill_step(_step("Loops"), "python", [], {}, client, db_session, "key", platforms=PLATFORMS)
+    assert [v["title"] for v in draft.videos] == ["Python Tutorial for Beginners", "Python Loops One Shot Revision"]
+
+
+MIXED = ["Big O in Java", "DSA using C++ full course", "Big O in Python", "Big O for everyone", "Trees in C and Python"]
+
+
+@pytest.mark.parametrize("request_data", [
+    {"text": "algorithms", "background": "I can write Python"},
+    {"text": "algorithms", "goal": "pass a Python interview"},
+    {"text": "algorithms in Python"},
+])
+async def test_videos_and_books_in_only_another_language_are_dropped(db_session, llm, monkeypatch, request_data):
+    llm(_outline())
+    monkeypatch.setattr(generated, "find_youtube", _videos(*MIXED))
+
+    async def find(skill, readings, client, db, propose, **kwargs):
+        return [{"work_key": t, "title": t} for t in MIXED]
+
+    monkeypatch.setattr(generated, "find_books", find)
+    draft, _ = await _build(db_session, request_data, yt_key="key")
+    kept = ["Big O in Python", "Big O for everyone", "Trees in C and Python"]
+    assert [b["title"] for b in draft.books] == kept
+    assert sorted(v["title"] for v in draft.steps[0].videos) == sorted(kept)
+
+
+async def test_with_no_language_named_nothing_is_dropped(db_session, llm, monkeypatch):
+    llm(_outline())
+    monkeypatch.setattr(generated, "find_youtube", _videos(*MIXED))
+    draft, _ = await _build(db_session, {"text": "algorithms", "background": "I can cook"}, yt_key="key")
+    assert len(draft.steps[0].videos) == len(MIXED)
+
+
+def _chooser(monkeypatch, reply, outline_reply=None):
+    """Answers the outline, then the one video choice."""
+    asked = []
+
+    async def call(messages, **kwargs):
+        if kwargs["call_type"] == "pathway_outline":
+            return outline_reply or _outline()
+        asked.append((" ".join(m["content"] for m in messages), kwargs))
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    async def no_books(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", call)
+    monkeypatch.setattr(generated, "find_books", no_books)
+    return asked
+
+
+async def test_one_request_chooses_every_video_after_the_cards(db_session, monkeypatch):
+    asked = _chooser(monkeypatch, {"videos": {"1": 2, "2": 0, "3": 7, "4": "1", "5": True}})
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b", "c"))
+    at_hand_over, handed_videos = [], []
+
+    async def on_step(position, step):
+        at_hand_over.append((len(asked), [r for r in step.resources if r["kind"] == "video"]))
+
+    async def on_videos(steps):
+        handed_videos.append(len(steps))
+
+    async with _client() as client:
+        draft = await build_generated("watercolour", {"text": "watercolour", "goal": "Paint"}, [], {}, client,
+                                      db_session, "key", on_step, platforms=PLATFORMS, on_videos=on_videos)
+    assert at_hand_over == [(0, [])] * 6  # no card waited for the choice
+    assert len(asked) == 1 and handed_videos == [6]
+    # 1 is chosen; 2 has none; 3 to 6 are unusable or missing, so ranking gives the next unused one.
+    assert _shown(draft) == [["b"], [], ["a"], ["c"], ["a"], ["a"]]
+    prompt, kwargs = asked[0]
+    for told in ("Step 1: Topic 1", "Goal: Understand Topic 6", "1. a (channel: a)", "3. c (channel: c)"):
+        assert told in prompt
+    assert kwargs["call_type"] == "video_choice" and kwargs["temperature"] == 0 and kwargs["max_retries"] == 0
+
+
+async def test_the_choice_is_told_the_learners_language(db_session, monkeypatch):
+    asked = _chooser(monkeypatch, {"videos": {}})
+    monkeypatch.setattr(generated, "find_youtube", _videos("a"))
+    await _build(db_session, {"text": "data structures", "background": "I know Python"}, yt_key="key")
+    assert "programming language: python" in asked[0][0]
+
+
+@pytest.mark.parametrize("reply", [RuntimeError("rate limited"), ["a"], {}, {"videos": [1]}, "slow"])
+async def test_a_failed_choice_uses_the_ranking_for_every_step(db_session, monkeypatch, reply):
+    _chooser(monkeypatch, reply)
+    if reply == "slow":
+        async def slow(messages, **kwargs):
+            if kwargs["call_type"] == "pathway_outline":
+                return _outline()
+            await asyncio.sleep(5)
+
+        monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", slow)
+        monkeypatch.setattr(generated, "CHOOSE_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
+    draft, _ = await asyncio.wait_for(_build(db_session, {"text": "watercolour"}, yt_key="key"), 3)
+    assert _shown(draft) == [["a"], ["b"], ["a"], ["a"], ["a"], ["a"]]
+
+
+async def test_a_dead_video_is_not_offered_and_no_results_ask_nothing(db_session, monkeypatch):
+    asked = _chooser(monkeypatch, {"videos": {}})
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
+    await _build(db_session, {"text": "watercolour"}, dead=["https://www.youtube.com/watch?v=a"], yt_key="key")
+    assert "1. b" in asked[0][0] and "(channel: a)" not in asked[0][0]
+    monkeypatch.setattr(generated, "find_youtube", _videos())
+    await _build(db_session, {"text": "glazing"}, yt_key="key")
+    assert len(asked) == 1
+
+
+async def test_the_outline_may_name_a_course_that_teaches_exactly_this(llm):
+    course = Course(id="cs50p", title="CS50 Python", tags=["python"])
+    fake = llm({"course_id": "cs50p"})
+    assert await outline("scripting", {"text": "scripting"}, [course]) == {"course_id": "cs50p"}
+    assert "cs50p: CS50 Python (topics: python)" in fake.text()
+    assert len(fake.calls) == 1 and fake.calls[0][1]["temperature"] == 0
+
+
+@pytest.mark.parametrize("chosen", ["nope", "cs50p"])
+async def test_a_course_that_was_not_offered_is_not_taken(llm, chosen):
+    fake = llm({"course_id": chosen}, _outline())
+    assert len((await outline("scripting", {"text": "scripting"}))["steps"]) == 6
+    assert len(fake.calls) == 2
+
+
+async def test_the_prompt_asks_for_the_core_topics_of_an_introductory_course(llm):
+    fake = llm(_outline())
+    await outline("data structures", {"text": "data structures"})
+    prompt = fake.text().lower()
+    assert "core topics a standard introductory course on this subject teaches, within the time available" in prompt
+    assert "combine smaller topics before leaving one out" in prompt

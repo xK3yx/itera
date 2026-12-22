@@ -86,3 +86,10 @@ def test_real_env_value_beats_stale_stored_secret(tmp_path):
     merged = ensure_local_secrets(local, {"SECRET_KEY": "mine-set-later", "JWT_SECRET_KEY": "change-me"})
     assert merged["SECRET_KEY"] == "mine-set-later"
     assert merged["JWT_SECRET_KEY"] == "generated-jwt"
+
+
+def test_sign_in_lasts_thirty_days_by_default(tmp_path, monkeypatch):
+    monkeypatch.delenv("JWT_EXPIRE_MINUTES", raising=False)
+    f = tmp_path / ".env"
+    f.write_text("DATABASE_URL=sqlite+aiosqlite:///:memory:\n", encoding="utf-8")
+    assert load_settings(f, tmp_path).jwt_expire_minutes == 43200

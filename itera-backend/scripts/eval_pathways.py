@@ -31,7 +31,7 @@ ANCHORED_S, FIRST_STEP_S, R2_HOURS = 2.0, 10.0, 143
 REQUESTS = [(name, expect, {"text": name}) for name, expect in (
     ("Python", "anchored"), ("web development", "anchored"), ("machine learning, I know Python", "anchored"),
     ("calculus", "anchored"), ("linear algebra", "anchored"), ("music theory for guitar", "generated"),
-    ("Spanish", "generated"), ("bookkeeping", "anchored"), ("investing basics", "anchored"),
+    ("Spanish", "generated"), ("bookkeeping", "generated"), ("investing basics", "anchored"),
     ("creative writing", "anchored"), ("physics", "anchored"), ("watercolour painting", "generated"),
     ("public speaking", "generated"), ("chess openings", "generated"), ("3D animation in Blender", "generated"),
 )] + [
@@ -58,7 +58,7 @@ def _texts(step: dict) -> list[str]:
 
 
 def _urls(result: dict) -> list[str]:
-    return [r["url"] for s in result["steps"] for r in [*s["resources"], *s["problem_sets"]]]
+    return [r["url"] for s in result["steps"] for r in [*s["resources"], *s["problem_sets"]] if "url" in r]
 
 
 def _built(result: dict) -> tuple[str, bool, str]:

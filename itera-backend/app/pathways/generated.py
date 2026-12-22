@@ -13,14 +13,15 @@ from app.models.catalogue import Course, CourseUnit
 from app.models.resource_cache import ResourceCache
 from app.pathways.books import find_books, llm_propose_books
 from app.pathways.drafts import BUDGET_SLACK, PathwayDraft, StepDraft, budget_note, budget_of
-from app.pathways.formal_routes import committed_routes, formal_route_fields
+from app.pathways.formal_routes import committed_routes, formal_route_fields, match_formal_route
 from app.pathways.matcher import close_match, normalise_skill
 from app.pathways.practice import committed_platforms, practice_for
 from app.pathways.upsert import upsert
 from app.pathways.verify import verify_many
 from app.pathways.wikipedia import readings
+from app.services.llm_client import DailyLimitError
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
-from app.services.resource_search import (RULES_VERSION, find_youtube, languages_in, short_query,
+from app.services.resource_search import (RULES_VERSION, find_youtube, is_exam_cram, keywords, languages_in, short_query,
                                           topic_language)
 
 logger = logging.getLogger(__name__)
@@ -29,11 +30,27 @@ MIN_STEPS, MAX_STEPS = 6, 12
 ATTEMPTS = 2
 FILL_AT_ONCE = 3
 VIDEO_TIMEOUT_S = 5.0  # a video is optional; the first step must appear within 10 s
+VIDEOS_KEPT = 5  # per search, so later steps have one that no earlier step used
+CHOOSE_TIMEOUT_S = 30.0  # no card waits for it; long enough to sit out a per-minute limit
+TASK_MAX = 160
 
 # languages_in() needs "C programming"; these are the other ways a step title teaches C.
 _BARE_C = re.compile(
     r"\b(?:[Ii]n|[Ff]or|[Ww]ith|[Uu]sing) C(?![\w+#'.-])|(?<![\w+#.-])C (?:pointers|memory|basics|syntax)\b"
 )
+
+
+# The model likes to label its own work "Self-Study Pathway"; the learner asked for the subject.
+_SELF = re.compile(r"\bself[\s\-\u2011\u2013]?(?:study|paced|guided|directed|taught)\b", re.I)
+_PATH = r"(?:learning\s+)?(?:pathway|path|plan|roadmap|guide)\b"
+_EDGES = re.compile(rf"^\W*{_PATH}(?:\s*[:\-\u2013\u2014]|\s+(?:for|to|in)\b)?|[\s:\-\u2013\u2014]*\b{_PATH}\W*$", re.I)
+
+
+def _plain_title(title: str, skill: str) -> str:
+    if not _SELF.search(title):
+        return title
+    plain = _EDGES.sub("", _SELF.sub("", title).strip()).strip(" :-\u2013\u2014")
+    return " ".join(plain.split()) or skill[:1].upper() + skill[1:]
 
 
 class OutlineError(Exception):
@@ -46,6 +63,16 @@ class _Step(BaseModel):
     hours: float = Field(gt=0, le=500)
     key_points: list[str] = Field(min_length=3)
     reading_titles: list[str] = []
+    task: str = ""
+
+    @field_validator("task", mode="before")
+    @classmethod
+    def _short_task(cls, value):
+        """Optional: a bad one is left out, a long one cut at a word, neither fails the plan."""
+        task = value.strip() if isinstance(value, str) else ""
+        if len(task) <= TASK_MAX:
+            return task
+        return task[:TASK_MAX].rsplit(" ", 1)[0].rstrip(" ,;:.") + "\u2026"
 
     @field_validator("key_points")
     @classmethod
@@ -78,17 +105,32 @@ def _drifting(steps: list[dict], allowed: set[str]) -> list[str]:
     """Step titles that teach a language outside the learner's stack. No stack named, no drift."""
     if not allowed:
         return []
-    out = []
-    for step in steps:
-        named = languages_in(step["title"])
-        if _BARE_C.search(step["title"]):
-            named.add("c")
-        if named - allowed:
-            out.append(step["title"])
-    return out
+    return [step["title"] for step in steps if _title_languages(step["title"]) - allowed]
 
 
-def _messages(skill: str, request: dict) -> list[dict]:
+def _title_languages(title: str) -> set[str]:
+    return languages_in(title) | ({"c"} if _BARE_C.search(title) else set())
+
+
+def _fits(title: str, languages: set[str]) -> bool:
+    """False for a video or book whose title names only languages the learner didn't."""
+    named = _title_languages(title)
+    return not languages or not named or bool(named & languages)
+
+
+_HANDS_ON = (
+    f'Give each step one concrete "task", at most {TASK_MAX} characters, that they can do at home '
+    "with what they have. Never set a task that is unsafe to do untrained (clinical, electrical and "
+    "the like): give a paper or observation task instead. "
+)
+# For a skill whose formal route is gated, always or for some of the work, the model isn't left to judge what is safe: it never hears of hands-on work.
+_ON_PAPER = (
+    f'Give each step one concrete "task", at most {TASK_MAX} characters. Every task is reading, observation '
+    "or paper work only. Never ask them to measure or treat a body or to touch wiring, not even a simulated one. "
+)
+
+
+def _messages(skill: str, request: dict, courses=()) -> list[dict]:
     lines = [f"Learning goal: {request.get('text') or skill}"]
     if request.get("goal"):
         lines.append(f"What they want it for: {request['goal']}")
@@ -100,23 +142,45 @@ def _messages(skill: str, request: dict) -> list[dict]:
         lines.append(f"Time available: {budget:g} hours in total. The step hours must add up to no more than that.")
     elif request.get("hours_per_week"):
         lines.append(f"Time available: {request['hours_per_week']} hours a week.")
+    route = match_formal_route(skill, committed_routes())  # gated: True, "sometimes" or False
     # Only say what applies: with no language or background, these rules made the model return no steps.
     stack = "Teach only programming languages the learner named. " if _named_languages(request) else ""
+    if request.get("background"):
+        stack += ("Respect the equipment their background mentions: if a step needs something they didn't "
+                  "mention, its goal says so and gives an option with what they have. ")
+    offer = ""
+    if courses:
+        listing = "\n".join(f"- {c.id}: {c.title} (topics: {', '.join(c.tags or [])})" for c in courses)
+        offer = (
+            "\nBefore planning, check these university courses. If the main subject of one IS the learning goal "
+            "itself, reply only {\"course_id\": \"<its id>\"} and no plan. A course that only includes the goal, "
+            "teaches a tool or one part of it, or suits what they want it for, is not a match: when in doubt, "
+            f"write the plan.\n{listing}"
+        )
     return [
         {"role": "system", "content": (
             f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. {stack}"
+            "Cover the core topics a standard introductory course on this subject teaches, within the time available, "
+            "and combine smaller topics before leaving one out. "
             "For each step give up to 2 short titles of encyclopedia articles about its topic. "
+            "The title is a plain name for what they will learn, without words like \"Self-Study Pathway\". "
+            f"{_ON_PAPER if route and route.gated else _HANDS_ON}"
             "Do not write any web addresses. Reply with JSON only: "
             '{"title": "...", "steps": [{"title": "...", "goal": "one line", "hours": 8, '
-            '"key_points": ["3 to 6 short points"], "reading_titles": ["Article title"]}]}'
+            '"key_points": ["3 to 6 short points"], "reading_titles": ["Article title"], '
+            '"task": "one thing to do"}]}'
+            f"{offer}"
         )},
         {"role": "user", "content": "\n".join(lines)},
     ]
 
 
-async def outline(skill: str, request: dict) -> dict:
-    """{"title", "steps"}. One retry that states what was wrong, then OutlineError."""
-    messages = _messages(skill, request)
+async def outline(skill: str, request: dict, courses=()) -> dict:
+    """{"title", "steps"}, or {"course_id"} for one of `courses` that teaches exactly this.
+
+    One retry that states what was wrong, then OutlineError."""
+    messages = _messages(skill, request, courses)
+    offered = {c.id for c in courses}
     allowed = _named_languages(request)
     budget = budget_of(request.get("weeks"), request.get("hours_per_week"))
     best = None
@@ -124,12 +188,18 @@ async def outline(skill: str, request: dict) -> dict:
         complaints = []
         try:
             reply = await tracked_llm_call_with_json_retry(
-                messages, call_type="pathway_outline", max_tokens=4000, max_retries=0,
+                messages, call_type="pathway_outline", temperature=0, max_tokens=4000, max_retries=0,
             )
+            chosen = reply.get("course_id") if isinstance(reply, dict) else None
+            if isinstance(chosen, str) and chosen in offered:
+                return {"course_id": chosen}
             result = _Outline.model_validate(reply).model_dump()
+            result["title"] = _plain_title(result["title"], skill)
         except ValidationError as e:
             complaints.append(f"it was not in the required shape ({e.errors()[0]['msg']}); "
                               f"give {MIN_STEPS} to {MAX_STEPS} steps with 3 to 6 key points each")
+        except DailyLimitError:
+            raise  # asking again would not help
         except Exception as e:  # noqa: BLE001 - bad JSON or a provider error
             logger.warning("[Outline] attempt %d failed: %s", attempt + 1, type(e).__name__)
             complaints.append("it was not valid JSON")
@@ -184,7 +254,8 @@ async def _video(title: str, skill: str, client, db, yt_key: str, lock) -> list[
     if cached is not None:
         return cached
     try:
-        found = await asyncio.wait_for(find_youtube(client, yt_key, query, language), VIDEO_TIMEOUT_S)
+        found = await asyncio.wait_for(
+            find_youtube(client, yt_key, query, language, limit=VIDEOS_KEPT, learner=skill), VIDEO_TIMEOUT_S)
     except Exception as e:  # noqa: BLE001 - quota or network; the message can hold the API key
         logger.warning("[Generated] YouTube lookup failed for '%s': %s", query, type(e).__name__)
         return []
@@ -192,6 +263,40 @@ async def _video(title: str, skill: str, client, db, yt_key: str, lock) -> list[
         await upsert(db, ResourceCache, [{"search_query": key, "resources": found}], "search_query")
         await db.commit()
     return found
+
+
+_CHOOSE = (
+    "You choose a video for each step of one study pathway. For each step you are given its number, title and goal, "
+    "and candidate videos by title and channel. Pick the one that teaches that step's topic to this learner. Music, "
+    "another subject, or a video that only shares a word with the step does not fit. If none of a step's videos "
+    'fits, answer 0 for it. Reply with JSON only, with every step number: {"videos": {"1": number, "2": number}}'
+)
+
+
+async def _choose_videos(steps: list[StepDraft], languages: set[str]) -> None:
+    """One request for the whole pathway: each step keeps the model's pick, or nothing for 0.
+
+    A step the model doesn't answer properly keeps its ranked list, and so do all when the request fails."""
+    lines = [f"The learner's programming language: {', '.join(sorted(languages))}"] if languages else []
+    for number, step in enumerate(steps, 1):
+        if step.videos:
+            lines += [f"Step {number}: {step.title}", f"Goal: {step.goal}",
+                      *(f"{n}. {v['title']} (channel: {v['source']})" for n, v in enumerate(step.videos, 1))]
+    if not any(step.videos for step in steps):
+        return
+    try:
+        reply = await asyncio.wait_for(tracked_llm_call_with_json_retry(
+            [{"role": "system", "content": _CHOOSE}, {"role": "user", "content": "\n".join(lines)}],
+            call_type="video_choice", temperature=0, max_tokens=600, max_retries=0,
+        ), CHOOSE_TIMEOUT_S)
+        picks = dict(reply["videos"])
+    except Exception as e:  # noqa: BLE001 - the ranking still stands
+        logger.warning("[Generated] video choice failed: %s", type(e).__name__)
+        return
+    for number, step in enumerate(steps, 1):
+        pick = picks.get(str(number))
+        if type(pick) is int and 0 <= pick <= len(step.videos):
+            step.videos = step.videos[pick - 1:pick] if pick else []
 
 
 async def fill_step(
@@ -205,6 +310,7 @@ async def fill_step(
     *,
     lock: asyncio.Lock | None = None,
     platforms: list[dict] | None = None,
+    languages: set[str] = frozenset(),
 ) -> StepDraft:
     """Attach verified material to one outlined step."""
     lock = lock or asyncio.Lock()  # the reading lookups run at once and share the session
@@ -219,25 +325,46 @@ async def fill_step(
         problem_sets = list(unit.problem_sets or [])
     resources += await readings(step.get("reading_titles", []), step["title"], client, db, lock=lock)
     videos = await _video(step["title"], skill, client, db, yt_key, lock) if yt_key else []
+    videos = [v for v in videos if _fits(v["title"], languages)]
     text = f"{skill_words} {normalise_skill(step['title'])}"
     tags = [tag for p in platforms for tag in p["tags"] if _has_words(text, normalise_skill(tag))]
     practice = practice_for(tags, platforms)
 
+    # Sharing only the skill's name isn't much: a video that also names the step's subject goes first.
+    subject = keywords(step["title"]) - keywords(skill)
+    # Exam cramming stays last, as the search left it.
+    asked = f"{skill} {step['title']}"
+    videos = sorted(videos, key=lambda v: (is_exam_cram(v["title"], asked), -len(subject & keywords(v["title"]))))
     urls = [r["url"] for r in [*resources, *videos, *problem_sets, *practice]]
     alive = await verify_many(urls, client, db, lock=lock)
     async with lock:
         await db.commit()
 
     resources = [r for r in resources if alive[r["url"]]]
-    video = next((v for v in videos if alive[v["url"]]), None)
-    if video:
-        resources.append({"kind": "video", "title": video["title"], "url": video["url"],
-                          "source": video.get("channel") or "YouTube"})
     resources += [p for p in practice if alive[p["url"]]]
     return StepDraft(
         title=step["title"], goal=step["goal"], hours=step["hours"], key_points=list(step["key_points"]),
         resources=resources, problem_sets=[s for s in problem_sets if alive[s["url"]]],
+        task=step.get("task", ""),
+        videos=[{"kind": "video", "title": v["title"], "url": v["url"], "source": v.get("channel") or "YouTube"}
+                for v in videos if alive[v["url"]]],
     )
+
+
+def _add_task(draft: StepDraft) -> None:
+    """The outline's hands-on task, for a step with no problem sets. It is ticked like one."""
+    if draft.task and not draft.problem_sets:
+        draft.problem_sets = [{"name": draft.task, "task": True}]
+
+
+def _add_video(draft: StepDraft, used: set[str]) -> None:
+    """The best one no earlier step shows; the best one again rather than none."""
+    if not draft.videos:
+        return
+    video = next((v for v in draft.videos if v["url"] not in used), draft.videos[0])
+    used.add(video["url"])
+    at = next((n for n, r in enumerate(draft.resources) if r["kind"] == "practice"), len(draft.resources))
+    draft.resources.insert(at, video)
 
 
 async def build_generated(
@@ -252,19 +379,26 @@ async def build_generated(
     *,
     platforms: list[dict] | None = None,
     lock: asyncio.Lock | None = None,
+    offered: list[Course] = (),
+    on_videos: Callable[[list[StepDraft]], Awaitable[None]] | None = None,
 ) -> PathwayDraft:
     """Outline, fill steps concurrently, and hand them to on_step in position order.
 
-    on_step runs while no other database work does, so it may use the same session.
+    The videos are chosen for all steps together once the last is out, then handed to on_videos. When the
+    outline names one of `offered` instead, the draft is only that course's id, for the caller to build.
+    on_step and on_videos run while no other database work does, so they may use the same session.
     """
-    plan = await outline(skill, request)
+    plan = await outline(skill, request, offered)
+    if "course_id" in plan:
+        return PathwayDraft(kind="anchored", title="", course_id=plan["course_id"], steps=[])
     lock = lock or asyncio.Lock()
     limit = asyncio.Semaphore(FILL_AT_ONCE)
+    languages = _named_languages(request)
 
     async def fill(step):
         async with limit:
             return await fill_step(step, skill, courses, units_by_course, client, db, yt_key,
-                                   lock=lock, platforms=platforms)
+                                   lock=lock, platforms=platforms, languages=languages)
 
     tasks = [asyncio.create_task(fill(step)) for step in plan["steps"]]
     steps, seen = [], set()
@@ -273,6 +407,7 @@ async def build_generated(
             draft = await task
             draft.resources = [r for r in draft.resources if r["url"] not in seen and not seen.add(r["url"])]
             draft.problem_sets = [s for s in draft.problem_sets if s["url"] not in seen and not seen.add(s["url"])]
+            _add_task(draft)
             steps.append(draft)
             async with lock:
                 await on_step(position, draft)
@@ -281,7 +416,17 @@ async def build_generated(
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
+    await _choose_videos(steps, languages)
+    watched: set[str] = set()
+    for draft in steps:
+        _add_video(draft, watched)
+    if on_videos and watched:
+        async with lock:
+            await on_videos(steps)
+
     books = await find_books(skill, [], client, db, llm_propose_books)
+    # Filtered here, not where books are looked up: that list is cached for every learner of the skill.
+    books = [b for b in books if _fits(b.get("title", ""), languages)]
     return PathwayDraft(
         kind="generated", title=plan["title"], course_id=None, steps=steps, books=books,
         budget_note=budget_note(sum(s.hours for s in steps), request.get("weeks"), request.get("hours_per_week")),

@@ -28,7 +28,7 @@ FREECODECAMP_CHANNEL_ID = "UC8butISFwT-Wl7EV0hUK0BQ"
 FREECODECAMP_BROWSE_URL = "https://www.freecodecamp.org/learn"
 
 # Bump when the selection rules change, so cached results from older rules are not reused.
-RULES_VERSION = "v3"
+RULES_VERSION = "v4"
 
 # Lower-cased channel titles of educators known for clear, English, full-length courses.
 TRUSTED_CHANNELS = {
@@ -239,15 +239,25 @@ def score(candidate: dict, query: str) -> float:
     return s
 
 
-def select(candidates: list[dict], query: str, language: str | None, limit: int) -> list[dict]:
-    """Drop non-English or off-topic results, rank the rest, and keep one per channel."""
+# Last-minute exam material: fine for someone who asked for it, a poor first lesson for anyone else.
+EXAM_CRAM = [re.compile(p, re.I) for p in (
+    r"\bone[\s-]?shot\b", r"\brevision\b", r"\bsemester\b", r"\bmcqs?\b", r"\bprevious years?'? questions?\b")]
+
+
+def is_exam_cram(title: str, asked: str) -> bool:
+    return any(rx.search(title) and not rx.search(asked) for rx in EXAM_CRAM)
+
+
+def select(candidates: list[dict], query: str, language: str | None, limit: int, learner: str = "") -> list[dict]:
+    """Drop non-English or off-topic results, rank the rest (exam cramming last), and keep one per channel."""
     kept = [
         c for c in candidates
         if is_english_title(c["title"])
         and is_english_metadata(*c.get("languages", ()))
         and is_on_topic(c["title"], c.get("description", ""), query, language)
     ]
-    kept.sort(key=lambda c: score(c, query), reverse=True)
+    asked = f"{query} {learner}"
+    kept.sort(key=lambda c: (is_exam_cram(c["title"], asked), -score(c, query)))
     out, channels = [], set()
     for c in kept:
         if c.get("channel") in channels:
@@ -363,20 +373,21 @@ def _youtube_resource(c: dict) -> dict:
             "format": c["format"], "channel": c["channel"]}
 
 
-async def find_youtube(client, key: str, query: str, language: str | None) -> list[dict]:
-    """Up to two ranked, English, on-topic YouTube courses (playlists first, then long videos)."""
+async def find_youtube(client, key: str, query: str, language: str | None, limit: int = 2,
+                       learner: str = "") -> list[dict]:
+    """Up to `limit` ranked, English, on-topic YouTube courses (playlists first, then long videos)."""
     playlists = await _yt_search(client, key, f"{query} full course", "playlist")
     playlists = [c for c in playlists if _passes_text_checks(c, query, language)]
     await _yt_details(client, key, playlists)
     await _playlist_audio_language(client, key, playlists)
     await _channel_subscribers(client, key, playlists)
-    picked = select(playlists, query, language, limit=2)
+    picked = select(playlists, query, language, limit=limit, learner=learner)
     if not picked:
         videos = await _yt_search(client, key, f"{query} full course", "video", videoDuration="long")
         videos = [c for c in videos if _passes_text_checks(c, query, language)]
         await _yt_details(client, key, videos)
         await _channel_subscribers(client, key, videos)
-        picked = select(videos, query, language, limit=2)
+        picked = select(videos, query, language, limit=limit, learner=learner)
     return [_youtube_resource(c) for c in picked]
 
 

@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # Groq (hosted LLM). Groq retires models regularly; override via GROQ_MODEL.
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
+    # Used when the main model has reached its daily limit.
+    groq_fallback_model: str = "openai/gpt-oss-20b"
     # Groq's free tier has a low tokens-per-minute limit. The OpenAI SDK retries
     # 429s using Groq's retry-after header; this sets how many times.
     groq_max_retries: int = 8
@@ -57,7 +59,7 @@ class Settings(BaseSettings):
     # JWT
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 1440
+    jwt_expire_minutes: int = 43200  # 30 days
 
     @property
     def llm_provider_order(self) -> list[str]:

@@ -140,7 +140,7 @@ Every step has 3 to 6 key points: from the catalogue (anchored) or from the outl
 
 **Journal.** All entries across pathways, newest first, grouped by month. Each entry shows the date, pathway, step, the learner's words, and the self-check mark. Filter by pathway. This is the "picture what you learned and when" view.
 
-**Step state.** A step is *not started*, *current*, *recalled* (has ≥ 1 entry), or *learned*. Ticking a problem set is a separate checklist and never counts as recall.
+**Step state.** A step is *not started*, *current*, *recalled* (has ≥ 1 entry marked Got it or Partly; a step with only Missed entries is not recalled and can still be current), or *learned*. The same rule gives "N of M recalled" and the counts on My pathways. Ticking a problem set is a separate checklist and never counts as recall.
 
 ### 5.5 The guide (optional chatbot)
 

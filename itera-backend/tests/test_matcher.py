@@ -4,7 +4,7 @@ from app.catalogue.schema import load_catalogue
 from app.catalogue.sync import CATALOGUE_PATH
 from app.models.catalogue import Course
 from app.pathways import matcher
-from app.pathways.matcher import llm_choose_course, match_course, normalise_skill, prerequisite_met
+from app.pathways.matcher import match_course, normalise_skill, prerequisite_met
 
 
 def _course(cid, title, level="beginner", priority=1, tags=(), aliases=(), prerequisites=()):
@@ -117,35 +117,6 @@ async def test_llm_unknown_id_is_none():
     assert (result.course_id, result.method) == (None, "none")
 
 
-@pytest.mark.asyncio
-@pytest.mark.parametrize("reply, expected", [
-    ({"course_id": "cs50p"}, "cs50p"),
-    ({"course_id": "nope"}, None),
-    ({"course_id": None}, None),
-    (["cs50p"], None),
-])
-async def test_llm_choose_course_validates_the_answer(monkeypatch, reply, expected):
-    calls = {}
-
-    async def fake(messages, **kwargs):
-        calls.update(kwargs, messages=messages)
-        return reply
-
-    monkeypatch.setattr(matcher, "tracked_llm_call_with_json_retry", fake)
-    assert await llm_choose_course("python", [CS50P, CS50X]) == expected
-    assert calls["call_type"] == "match_course" and calls["temperature"] == 0
-    assert "cs50x" in calls["messages"][-1]["content"]
-
-
-@pytest.mark.asyncio
-async def test_llm_choose_course_failure_is_none(monkeypatch):
-    async def boom(messages, **kwargs):
-        raise RuntimeError("rate limited")
-
-    monkeypatch.setattr(matcher, "tracked_llm_call_with_json_retry", boom)
-    assert await llm_choose_course("python", [CS50P]) is None
-
-
 @pytest.mark.parametrize("text, request_text, moved", [
     ("machine learning, I know Python", "machine learning", "I know Python"),
     ("I've done CS50x, teach me web development", "teach me web development", "I've done CS50x"),
@@ -249,3 +220,30 @@ def test_saying_you_do_not_know_it_is_not_knowing_it(background):
 ])
 def test_a_list_after_i_know_moves_with_it(text, request_text, moved):
     assert matcher.split_background(text, None) == (request_text, moved)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("skill, course_id", [("Bookkeeping", None), ("I want to learn bookkeeping", None),
+                                              ("Accounting", "mit-15.501")])
+async def test_bookkeeping_is_not_a_degree_accounting_course(skill, course_id):
+    """A shop owner asking for bookkeeping got 57 hours of financial-accounting lecture notes."""
+    assert (await match_course(skill, None, _committed(), None)).course_id == course_id
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("skill", ["Bookkeeping", "bookkeeping for my shop", "book-keeping", "become a bookkeeper"])
+async def test_the_model_is_not_offered_that_course_for_bookkeeping(skill):
+    """The real model picked it for every one of these once the alias was gone."""
+    async def keen(_, candidates):
+        return "mit-15.501" if "mit-15.501" in {c.id for c in candidates} else None
+
+    assert (await match_course(skill, None, _committed(), keen)).course_id is None
+
+
+@pytest.mark.asyncio
+async def test_the_model_is_still_offered_it_for_other_accounting_requests():
+    async def keen(_, candidates):
+        return "mit-15.501" if "mit-15.501" in {c.id for c in candidates} else None
+
+    result = await match_course("reading a balance sheet and financial accounts", None, _committed(), keen)
+    assert (result.course_id, result.method) == ("mit-15.501", "llm")

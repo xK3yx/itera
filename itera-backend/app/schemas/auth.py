@@ -1,4 +1,5 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, field_validator
+from pydantic_core import PydanticCustomError
 from datetime import datetime
 from uuid import UUID
 from typing import Optional
@@ -8,6 +9,16 @@ class UserRegister(BaseModel):
     email: EmailStr
     username: str
     password: str
+
+    # Sign-up only: an account made before this rule must still be able to sign in.
+    @field_validator("password")
+    @classmethod
+    def password_length(cls, value: str) -> str:
+        if len(value) < 8:
+            raise PydanticCustomError("password_short", "Use at least 8 characters for your password.")
+        if len(value.encode()) > 72:  # bcrypt reads no further
+            raise PydanticCustomError("password_long", "Use a shorter password: the limit is 72 bytes.")
+        return value
 
 
 class UserLogin(BaseModel):

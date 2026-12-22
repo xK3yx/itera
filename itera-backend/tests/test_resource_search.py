@@ -130,6 +130,28 @@ def test_keeps_one_result_per_channel():
     assert len({c["channel"] for c in picked}) == 2
 
 
+@pytest.mark.parametrize("cram", [
+    "Python Decorators One Shot Full Course", "Python Decorators One-Shot", "Python Decorators Revision",
+    "Python Decorators 3rd Semester", "Python Decorators MCQ", "Python Decorators MCQs",
+    "Python Decorators Previous Year Questions",
+])
+def test_exam_cram_ranks_below_an_ordinary_lesson(cram):
+    picked = rs.select([
+        _video(cram, "Corey Schafer", views=5_000_000, vid="cram"),
+        _video("Python Decorators Tutorial", "Small Channel", minutes=25, views=900, vid="lesson"),
+    ], "python decorators", "python", limit=2)
+    assert [c["id"] for c in picked] == ["lesson", "cram"]
+
+
+@pytest.mark.parametrize("query, learner", [("python revision", ""), ("python decorators", "Python revision")])
+def test_a_learner_who_asked_for_revision_gets_it(query, learner):
+    picked = rs.select([
+        _video("Python Decorators Revision", "Corey Schafer", views=5_000_000, vid="cram"),
+        _video("Python Decorators Tutorial", "Small Channel", minutes=25, views=900, vid="lesson"),
+    ], query, "python", limit=2, learner=learner)
+    assert picked[0]["id"] == "cram"
+
+
 def test_iso_durations():
     assert rs._iso_minutes("PT1H30M") == 90
     assert rs._iso_minutes("PT45S") == 0.75

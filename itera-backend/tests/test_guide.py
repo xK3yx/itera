@@ -3,13 +3,14 @@ import json
 import logging
 import uuid
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
-from app.guide import suggest
+from app.guide import context, suggest
 from app.models.llm_call_log import LLMCallLog
 from app.models.message import Message
 from app.models.pathway import Pathway, PathwayStep
@@ -19,6 +20,7 @@ from app.models.user import User
 from app.pathways import service as pathways
 from app.routers import guide
 from app.services import llm_tracker
+from app.services.llm_client import DailyLimitError
 from tests.conftest import register
 
 pytestmark = pytest.mark.asyncio
@@ -189,26 +191,76 @@ async def test_the_model_knows_the_learner_but_not_their_notes(client, db_sessio
     alice, _ = await seed(db_session, client)
     await events(client, alice)
     for expected in ("career switcher", "5 hours a week", "Loops", "learn loops", "Missed: Loops twice",
-                     "Partly: Functions", "Files [current]"):
+                     "Partly: Functions", "Loops [current"):
         assert expected in model.prompt
     assert "note about" not in model.prompt and "loops note" not in model.prompt
 
 
 async def test_the_model_is_given_the_pathways_own_material(client, db_session, model):
-    """In full for the step they are on and the ones they missed, by title for the rest."""
+    """In full for the step they are on and the ones they missed, by title for the rest. Loops, only ever
+    missed, is both."""
     alice, _ = await seed(db_session, client)
     await events(client, alice, "I keep missing Loops. What should I read?")
-    for step in ("Loops", "Files"):  # missed, current
-        for expected in (f"{step} lecture", f"{step} set", page(step, "lecture"), page(step, "set")):
-            assert expected in model.prompt
-    assert "Functions lecture" in model.prompt and "Functions set" in model.prompt
-    assert page("Functions", "lecture") not in model.prompt and page("Functions", "set") not in model.prompt
+    for expected in ("Loops lecture", "Loops set", page("Loops", "lecture"), page("Loops", "set")):
+        assert expected in model.prompt
+    for step in ("Functions", "Files"):  # recalled, not started
+        assert f"{step} lecture" in model.prompt and f"{step} set" in model.prompt
+        assert page(step, "lecture") not in model.prompt and page(step, "set") not in model.prompt
     # each step's material sits under that step
     loops = model.prompt.split("2. Loops")[1].split("3. Files")[0]
     assert "Loops set" in loops and "Files set" not in loops and "Functions set" not in loops
     rules = model.calls[-1][0]["content"]
     assert "Suggest these first" in rules and "Name a problem set only if" in rules
     assert "never say what is inside" in rules  # it made up the exercises in CS50P's Problem Set 1
+
+
+async def step_ids(db) -> list[str]:
+    return [str(i) for i in await db.scalars(select(PathwayStep.id).order_by(PathwayStep.position))]
+
+
+async def test_the_open_step_gets_its_links_and_is_what_this_step_means(client, db_session, model):
+    """With nothing missed, the first step is the current one. It is not the one on screen."""
+    alice, _ = await seed(db_session, client)
+    await db_session.execute(delete(RecallEntry))
+    await db_session.commit()
+    await events(client, alice, "Explain this step", step_id=(await step_ids(db_session))[1])
+    assert page("Loops", "lecture") in model.prompt and page("Loops", "set") in model.prompt
+    for step in ("Functions", "Files"):
+        assert page(step, "lecture") not in model.prompt and page(step, "set") not in model.prompt
+    about = model.calls[-1][0]["content"]
+    assert 'The learner has step 2, "Loops", open. "This step" means that one.' in about
+    assert "Never offer a link listed under one step as another step's lesson" in about
+
+
+async def test_the_pathways_practice_sites_come_with_their_links(client, db_session, model):
+    alice, _ = await seed(db_session, client)
+    first = (await db_session.scalars(select(PathwayStep).where(PathwayStep.position == 1))).one()
+    first.resources = [*first.resources, {"kind": "practice", "title": "Exercism",
+                                          "url": "https://live.example/exercism", "source": "Exercism"}]
+    await db_session.commit()
+    await events(client, alice, step_id=(await step_ids(db_session))[2])
+    assert "Practice sites for this pathway: Exercism <https://live.example/exercism>" in model.prompt
+
+
+async def test_the_open_step_must_be_on_this_pathway(client, db_session, model):
+    alice, _ = await seed(db_session, client)
+    res = await ask(client, alice, step_id=str(uuid.uuid4()))
+    assert res.status_code == 404 and res.json()["detail"] == "That step isn't on this pathway."
+    assert model.calls == [] and await count(db_session, Message) == 0
+
+
+async def test_asking_again_after_a_dropped_reply_saves_the_question_once(client, db_session, model):
+    alice, _ = await seed(db_session, client)
+    model.chunks = [RuntimeError("cut")]
+    await events(client, alice, "Why loops?")
+    model.chunks = ["Because."]
+    await events(client, alice, "Why loops?")
+    assert [(m["role"], m["content"]) for m in await conversation(client, alice)] == [
+        ("user", "Why loops?"), ("assistant", "Because.")]
+    assert [m["role"] for m in model.calls[-1]] == ["system", "user"]  # nor is it sent to the model twice
+
+    await events(client, alice, "Why loops?")  # asked again once answered: a new question
+    assert [m["role"] for m in await conversation(client, alice)] == ["user", "assistant"] * 2
 
 
 async def test_notes_are_included_when_ticked(client, db_session, model):
@@ -453,3 +505,28 @@ async def test_an_empty_answer_is_a_failure(monkeypatch):
     providers(monkeypatch, [], [])
     with pytest.raises(RuntimeError):
         await collect(llm_tracker.tracked_llm_stream([], "guide"))
+
+
+@pytest.mark.parametrize("open_step", ["s1", None])
+def test_a_hands_on_task_has_no_link_to_give_the_guide(open_step):
+    step = SimpleNamespace(id="s1", position=1, title="Shaping", goal="Shape a loaf", key_points=[], resources=[],
+                           problem_sets=[{"name": "Shape two loaves", "task": True}])
+    pathway = SimpleNamespace(request={"text": "sourdough"}, title="Sourdough", steps=[step])
+    states = {"s1": {"state": "current", "last_mark": None}}
+    assert "Problem sets: Shape two loaves" in context.build(pathway, states, [], False, open_step)
+
+
+def test_the_guide_is_asked_for_lists_and_code_blocks_not_tables():
+    from app.routers.guide import SYSTEM
+    prompt = SYSTEM.lower()
+    assert "short paragraphs, lists and fenced code blocks" in prompt
+    assert "never tables" in prompt and "at most 150 words" in prompt
+    assert "plain text" in prompt and "o(n^2)" in prompt and "never latex" in prompt
+
+
+async def test_a_used_up_day_is_said_in_the_guide(client, db_session, model):
+    alice, _ = await seed(db_session, client)
+    model.chunks = [DailyLimitError()]
+    got = await events(client, alice)
+    assert got == [{"type": "error", "message": str(DailyLimitError())}]
+    assert [m["role"] for m in await conversation(client, alice)] == ["user"]

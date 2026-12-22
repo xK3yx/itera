@@ -1,3 +1,267 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+/* Token values. Components use the names (bg-surface, text-ink), so every screen gets both themes. */
+/* The print view is light whatever the app's theme: it is what the paper will look like. */
+:root:has(.print-doc),
+[data-theme=light] {
+  --rail: #1d3a8a;
+  --rail-hover: #132a66;
+  --rail-line: #8fa4db;
+  --on-rail: #ffffff;
+  --on-rail-muted: #c9d4f2;
+  --link: #1d3a8a;
+  --link-hover: #132a66;
+  --ink: #1b2230;
+  --muted: #4a5568;
+  --ground: #e9edf2;
+  --surface: #ffffff;
+  --line: #c3ccd8;
+  --field: #667388;
+  --tab: #dfe4ec;
+  --box: #eef1f6;
+  --rule: #b8cbe8;
+  --red: #d6303a;
+  --red-ink: #b3202a;
+  --due: #fbe3e5;
+  --action: #1d3a8a;
+  --action-hover: #132a66;
+  --recall: #d6303a;
+  --recall-hover: #b3202a;
+  --on-fill: #ffffff;
+  --focus: #1d3a8a;
+}
+
+[data-theme=dark] {
+  --rail: #1b2f6b;
+  --rail-hover: #24397c;
+  --rail-line: #7f97dc;
+  --on-rail: #ffffff;
+  --on-rail-muted: #c9d4f2;
+  --link: #a9c0ff;
+  --link-hover: #c6d5ff;
+  --ink: #e6eaf2;
+  --muted: #a9b4c8;
+  --ground: #111722;
+  --surface: #1c2433;
+  --line: #35415a;
+  --field: #7283a3;
+  --tab: #161d2a;
+  --box: #253049;
+  --rule: #2b3750;
+  --red: #e0525a;
+  --red-ink: #ff9a9e;
+  --due: #3a1f28;
+  --action: #3554b8;
+  --action-hover: #2c479c;
+  --recall: #c92f38;
+  --recall-hover: #a92730;
+  --on-fill: #ffffff;
+  --focus: #a9c0ff;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-rail: var(--rail);
+  --color-rail-hover: var(--rail-hover);
+  --color-rail-line: var(--rail-line);
+  --color-on-rail: var(--on-rail);
+  --color-on-rail-muted: var(--on-rail-muted);
+  --color-link: var(--link);
+  --color-link-hover: var(--link-hover);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-tab: var(--tab);
+  --color-box: var(--box);
+  --color-rule: var(--rule);
+  --color-red: var(--red);
+  --color-red-ink: var(--red-ink);
+  --color-due: var(--due);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-recall: var(--recall);
+  --color-recall-hover: var(--recall-hover);
+  --color-on-fill: var(--on-fill);
+  --font-sans: 'Karla', system-ui, sans-serif;
+  --font-mono: 'Courier Prime', ui-monospace, monospace;
+  --breakpoint-wide: 45rem; /* 720px: the top bar opens out */
+  --breakpoint-desk: 60rem; /* 960px: the review box sits beside the card */
+}
+
+@layer base {
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+    caret-color: var(--link);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    line-height: 1.2;
+  }
+  a {
+    color: var(--link);
+    text-decoration-line: underline;
+    text-underline-offset: 0.15em;
+  }
+  a:hover {
+    color: var(--link-hover);
+  }
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  ::selection {
+    background: var(--action);
+    color: var(--on-fill);
+  }
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .rail :focus-visible {
+    outline-color: var(--on-rail);
+  }
+}
+
+/* The ruled body of a step or recall card; nowhere else. Text sits on the lines. */
+@utility ruled {
+  padding-top: 6px;
+  line-height: 34px;
+  /* The first layer hides the line that the repeat would draw above the first row. */
+  background:
+    linear-gradient(var(--surface), var(--surface)) top / 100% 6px no-repeat,
+    repeating-linear-gradient(var(--surface) 0 33px, var(--rule) 33px 34px) 0 6px;
+}
+
+/* The edge of the cards behind, under a step card only. */
+@utility card-stack {
+  box-shadow:
+    0 1px 0 var(--line),
+    0 6px 0 -3px var(--surface),
+    0 6px 0 -2px var(--line);
+}
+
+/* A writing area on the recall card, edge to edge with no box: the learner writes on the card's own rows,
+   which scroll with the words. The rows match `ruled`. The focus ring sits inside the card. */
+@utility lined-field {
+  display: block;
+  width: 100%;
+  padding-top: 6px;
+  background:
+    linear-gradient(var(--surface), var(--surface)) local top / 100% 6px no-repeat,
+    repeating-linear-gradient(transparent 0 33px, var(--rule) 33px 34px) local 0 6px,
+    var(--surface);
+  font-size: 1rem;
+  line-height: 34px;
+  resize: none;
+  field-sizing: content;
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+/* The recall flip, the app's one motion: the card lifts off the desk, turns over and is set down.
+   Both faces share one cell, so the card keeps one size. */
+.flip-scene {
+  perspective: 1800px;
+}
+.flip-lift,
+.flip {
+  display: grid;
+  transform-style: preserve-3d;
+}
+.flip {
+  transition: transform 440ms cubic-bezier(0.45, 0.05, 0.2, 1);
+}
+.flip[data-side='back'] {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  grid-area: 1 / 1;
+  min-width: 0;
+  backface-visibility: hidden;
+}
+.flip-back {
+  transform: rotateY(180deg);
+}
+/* Two names for one movement, so each turn starts it again. */
+.flip-lift[data-turn='back'] {
+  animation: lift-over 440ms cubic-bezier(0.45, 0.05, 0.2, 1);
+}
+.flip-lift[data-turn='front'] {
+  animation: lift-back 440ms cubic-bezier(0.45, 0.05, 0.2, 1);
+}
+@keyframes lift-over {
+  50% {
+    transform: translateY(-10px) scale(1.035);
+  }
+}
+@keyframes lift-back {
+  50% {
+    transform: translateY(-10px) scale(1.035);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flip,
+  .flip[data-side='back'],
+  .flip-back {
+    transform: none;
+    transition: none;
+  }
+  .flip-lift[data-turn] {
+    animation: none;
+  }
+  .flip-face {
+    transition: opacity 240ms ease-out;
+  }
+  .flip[data-side='back'] .flip-front,
+  .flip[data-side='front'] .flip-back {
+    opacity: 0;
+  }
+  .flip[data-side='front'] .flip-back {
+    pointer-events: none;
+  }
+  .flip-back {
+    z-index: 1;
+  }
+}
+
+/* Black on white, on the page and on paper. No @page size, so A4 and Letter both work. */
+:root:has(.print-doc) {
+  color-scheme: light !important; /* the theme sets it inline */
+  --ground: #ffffff;
+  --ink: #000000;
+  --muted: #000000;
+  --link: #000000;
+  --link-hover: #000000;
+}
+@page {
+  margin: 15mm;
+}
+@media print {
+  .print-doc h2,
+  .print-doc h3 {
+    break-after: avoid;
+  }
+  .print-doc li {
+    break-inside: avoid;
+  }
+}

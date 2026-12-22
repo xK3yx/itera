@@ -3,6 +3,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Awaitable, Callable
 
@@ -22,10 +23,34 @@ SEARCH_URL = "https://openlibrary.org/search.json"
 FIELDS = "key,title,author_name,first_publish_year,cover_i"
 TIMEOUT_S = 5.0
 CACHE_FOR = timedelta(days=30)
+EMPTY_CACHE_FOR = timedelta(days=1)  # nothing found is more often a bad moment than a bare shelf
+CACHE_VERSION = "v2"  # bump when the lookup changes enough that saved results shouldn't be reused
+TOP_UP_BELOW = 2  # fewer confirmed suggestions than this and the skill's own title search adds more
 TITLE_THRESHOLD = 90
 AUTHOR_THRESHOLD = 85
 MAX_PROPOSED = 6
 MAX_BOOKS = 4
+
+
+def _main_title(title: str) -> str:
+    """Without the subtitle: Open Library's title search misses a book over a subtitle it words differently."""
+    return re.split(r":| [-–—] ", title, maxsplit=1)[0].strip() or title
+
+
+def _words(text: str) -> set[str]:
+    found = re.findall(r"[a-z0-9+#]+", text.lower())
+    return {w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w for w in found}
+
+
+_FILLER = _words("a an the of for to in on and with how learn learning basics beginner beginners")
+
+
+def _record(doc: dict) -> dict:
+    return {
+        "work_key": doc["key"], "title": doc["title"], "authors": doc["author_name"],
+        "year": doc.get("first_publish_year"), "cover_id": doc.get("cover_i"),
+        "url": "https://openlibrary.org" + doc["key"],
+    }
 
 
 def _alike(a: str, b: str) -> float:
@@ -34,22 +59,34 @@ def _alike(a: str, b: str) -> float:
 
 async def _confirm(candidate: dict, client: httpx.AsyncClient) -> dict | None:
     """The Open Library record for a candidate, None when there is none. Raises when the lookup fails."""
+    title = _main_title(candidate["title"])
     resp = await client.get(SEARCH_URL, timeout=TIMEOUT_S, params={
-        "title": candidate["title"], "author": candidate["author"], "limit": 5, "fields": FIELDS,
+        "title": title, "author": candidate["author"], "limit": 5, "fields": FIELDS,
     })
     resp.raise_for_status()
     for doc in resp.json().get("docs", []):
         authors = doc.get("author_name") or []
-        if (doc.get("key") and _alike(candidate["title"], doc.get("title", "")) >= TITLE_THRESHOLD
+        if (doc.get("key") and _alike(title, _main_title(doc.get("title", ""))) >= TITLE_THRESHOLD
                 and any(_alike(candidate["author"], a) >= AUTHOR_THRESHOLD for a in authors)):
-            book = {
-                "work_key": doc["key"], "title": doc["title"], "authors": authors,
-                "year": doc.get("first_publish_year"), "cover_id": doc.get("cover_i"),
-                "url": "https://openlibrary.org" + doc["key"],
-            }
+            book = _record(doc)
             book.update({k: candidate[k] for k in ("chapter_note", "unit") if candidate.get(k)})
             return book
     return None
+
+
+async def _search_by_title(skill: str, client: httpx.AsyncClient) -> list[dict]:
+    """English books with all the skill's words in the title, most read first."""
+    wanted = _words(skill) - _FILLER
+    if not wanted:
+        return []
+    resp = await client.get(SEARCH_URL, timeout=TIMEOUT_S, params={
+        "title": skill, "language": "eng", "sort": "readinglog", "limit": 20, "fields": FIELDS,
+    })
+    resp.raise_for_status()
+    return [
+        _record(doc) for doc in resp.json().get("docs", [])
+        if doc.get("key") and doc.get("author_name") and wanted <= _words(doc.get("title", ""))
+    ]
 
 
 def reading_cache_key(course_id: str, readings: list[dict]) -> str:
@@ -60,7 +97,9 @@ def reading_cache_key(course_id: str, readings: list[dict]) -> str:
 
 async def cached_books(key: str, db: AsyncSession, max_age: timedelta = CACHE_FOR) -> list[dict] | None:
     """Books cached under the key, or None when there is nothing recent enough."""
-    cached = await db.get(BookCache, key, populate_existing=True)
+    cached = await db.get(BookCache, f"{CACHE_VERSION}:{key}", populate_existing=True)
+    if cached and not cached.books:
+        max_age = min(max_age, EMPTY_CACHE_FOR)
     if cached and datetime.now(timezone.utc) - as_utc(cached.cached_at) < max_age:
         return cached.books
     return None
@@ -97,11 +136,22 @@ async def find_books(
             logger.warning("[Books] Open Library lookup failed: %r", result)
         elif result:
             books.setdefault(result["work_key"], result)
+    if llm_propose is not None and len(books) < TOP_UP_BELOW:
+        try:
+            seen = {(_main_title(b["title"]).lower(), b["authors"][0].lower()) for b in books.values()}
+            for book in await _search_by_title(skill, client):
+                same = (_main_title(book["title"]).lower(), book["authors"][0].lower())
+                if same not in seen:
+                    seen.add(same)
+                    books.setdefault(book["work_key"], book)
+        except Exception as e:  # noqa: BLE001 - books are optional
+            complete = False
+            logger.warning("[Books] title search failed for '%s': %r", skill, e)
     found = list(books.values())[:MAX_BOOKS]
 
-    if candidates and complete:
-        await upsert(db, BookCache, [{"skill_key": key, "books": found, "cached_at": datetime.now(timezone.utc)}],
-                     "skill_key")
+    if (candidates or llm_propose is not None) and complete:
+        row = {"skill_key": f"{CACHE_VERSION}:{key}", "books": found, "cached_at": datetime.now(timezone.utc)}
+        await upsert(db, BookCache, [row], "skill_key")
     return found
 
 
@@ -109,7 +159,8 @@ async def llm_propose_books(skill: str) -> list[dict]:
     """Up to six title and author pairs. They are only suggestions until Open Library confirms them."""
     messages = [
         {"role": "system", "content": (
-            "You recommend well-known, real, English-language books. Only name books you are sure exist. "
+            "You recommend real, English-language books. Only name widely known books you are sure exist, "
+            "by their main titles without subtitles. "
             'Reply with JSON only: {"books": [{"title": "...", "author": "..."}]} with at most 6 books.'
         )},
         {"role": "user", "content": f"Books for someone learning: {skill}"},

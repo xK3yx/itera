@@ -4,7 +4,7 @@ import httpx
 import pytest
 
 from app.models.catalogue import Course, CourseUnit
-from app.pathways import books, matcher
+from app.pathways import books
 from app.pathways.anchored import build_anchored
 
 pytestmark = pytest.mark.asyncio
@@ -39,7 +39,6 @@ def no_llm(monkeypatch):
         raise AssertionError("an anchored build must not call an LLM")
 
     monkeypatch.setattr(books, "tracked_llm_call_with_json_retry", forbidden)
-    monkeypatch.setattr(matcher, "tracked_llm_call_with_json_retry", forbidden)
 
 
 async def _build(db, course=None, units=None, background=None, all_courses=None, dead=(), **kwargs):

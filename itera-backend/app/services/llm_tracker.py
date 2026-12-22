@@ -9,7 +9,8 @@ import uuid
 import logging
 from typing import AsyncIterator, Optional
 
-from app.services.llm_client import extract_and_parse_json
+from app.services.llm_client import (DailyLimitError, extract_and_parse_json, groq_client, groq_kwargs,
+                                     is_daily_limit, open_models, rest)
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -98,15 +99,22 @@ async def _call_groq(messages: list, temperature: float, max_tokens: int) -> tup
     s = get_settings()
     if not s.groq_api_key:
         raise RuntimeError("Ollama is unreachable and GROQ_API_KEY is not configured")
-    from app.services.llm_client import groq_client, groq_kwargs
     client = groq_client()
-    resp = await client.chat.completions.create(
-        model=s.groq_model,
-        messages=messages,
-        temperature=temperature,
-        **groq_kwargs(s.groq_model, max_tokens),
-    )
-    return (resp.choices[0].message.content or "").strip(), s.groq_model, "groq"
+    for model in open_models():
+        try:
+            resp = await client.chat.completions.create(
+                model=model,
+                messages=messages,
+                temperature=temperature,
+                **groq_kwargs(model, max_tokens),
+            )
+        except Exception as err:
+            if not is_daily_limit(err):
+                raise
+            rest(model)
+        else:
+            return (resp.choices[0].message.content or "").strip(), model, "groq"
+    raise DailyLimitError()
 
 
 _PROVIDER_CALLS = {"ollama": _call_ollama, "groq": _call_groq}
@@ -117,15 +125,18 @@ async def _call_providers(messages: list, temperature: float, max_tokens: int,
     """Try each provider in LLM_PRIMARY order and return the first success."""
     order = get_settings().llm_provider_order
     last_err: Exception = RuntimeError("No LLM provider configured")
+    spent = None  # said instead of whatever the fallback then failed with
     for i, name in enumerate(order):
         try:
             return await _PROVIDER_CALLS[name](messages, temperature, max_tokens)
         except Exception as err:
             last_err = err
+            if isinstance(err, DailyLimitError):
+                spent = err
             if i + 1 < len(order):
                 logger.warning("[LLM] %s failed (%s) — falling back to %s", name, _describe(err, call_type),
                                order[i + 1])
-    raise last_err
+    raise spent or last_err
 
 
 # ---------- Streaming providers ----------
@@ -147,11 +158,19 @@ async def _stream_ollama(messages: list, temperature: float, max_tokens: int) ->
 
 
 async def _stream_groq(messages: list, temperature: float, max_tokens: int) -> AsyncIterator[str]:
-    from app.services.llm_client import groq_client, groq_kwargs
-    s = get_settings()
-    async for text in _deltas(groq_client(), model=s.groq_model, messages=messages, temperature=temperature,
-                              **groq_kwargs(s.groq_model, max_tokens)):
-        yield text
+    client = groq_client()
+    for model in open_models():
+        try:
+            # A limit is refused before the first token, so no answer is ever started twice.
+            async for text in _deltas(client, model=model, messages=messages, temperature=temperature,
+                                      **groq_kwargs(model, max_tokens)):
+                yield text
+            return
+        except Exception as err:
+            if not is_daily_limit(err):
+                raise
+            rest(model)
+    raise DailyLimitError()
 
 
 _PROVIDER_STREAMS = {"ollama": _stream_ollama, "groq": _stream_groq}
@@ -244,6 +263,7 @@ async def tracked_llm_stream(
     parts: list[str] = []
     model_used = provider_used = "unknown"
     parsed_ok, error_msg = False, None
+    spent = None
     try:
         for i, name in enumerate(order):
             provider_used, model_used = name, getattr(get_settings(), f"{name}_model")
@@ -254,16 +274,22 @@ async def tracked_llm_stream(
                 if not parts:
                     raise RuntimeError("empty reply")
                 parsed_ok = True
+                if name == "groq":
+                    model_used = next(iter(open_models()), model_used)  # the second, if it answered
                 return
             except Exception as err:
+                if isinstance(err, DailyLimitError):
+                    spent = err
                 if parts or i + 1 == len(order):
-                    raise
+                    raise spent or err
                 logger.warning("[LLM] %s failed (%s), falling back to %s", name, _describe(err, call_type),
                                order[i + 1])
         raise RuntimeError("No LLM provider configured")
     except Exception as err:
         error_msg = _describe(err, call_type)
         # A chained error would print its message, which can quote the learner.
+        if isinstance(err, DailyLimitError):
+            raise
         cause = None if call_type in LEARNER_TEXT_CALLS else err
         raise RuntimeError(f"LLM call failed ({call_type}): {error_msg}") from cause
     finally:
@@ -291,6 +317,7 @@ async def tracked_llm_call(
     raw_response = ""
     error_msg = None
     parsed_ok = False
+    spent = None
 
     try:
         raw_response, model_used, provider_used = await _call_providers(
@@ -298,6 +325,7 @@ async def tracked_llm_call(
         parsed_ok = True
 
     except Exception as e:
+        spent = e if isinstance(e, DailyLimitError) else None
         error_msg = _describe(e, call_type)
         model_used = model_used or "unknown"
         provider_used = provider_used or "unknown"
@@ -307,6 +335,8 @@ async def tracked_llm_call(
         parsed_ok, error_msg, roadmap_id, topic_id,
     )
 
+    if spent:
+        raise spent
     if error_msg:
         raise RuntimeError(f"LLM call failed ({call_type}): {error_msg}")
 

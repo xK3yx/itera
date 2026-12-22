@@ -21,6 +21,7 @@ from app.progress import service as progress
 from app.routers.progress import signed_in
 from app.schemas.guide import GuideMessage
 from app.services import llm_tracker
+from app.services.llm_client import DailyLimitError
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/guide", tags=["Guide"])
@@ -33,12 +34,15 @@ RECENT_CHECKS = 20
 HISTORY = 10  # earlier messages sent along with the question
 
 SYSTEM = """You are Itera's study guide, helping one learner with one pathway. Answer their question briefly \
-and concretely (under 200 words), using what you are told about them below.
+and concretely, in at most 150 words, using what you are told about them below.
+Write short paragraphs, lists and fenced code blocks, never tables. Write maths in plain text, such as O(n^2), \
+never LaTeX.
 
 Each step below lists its own resources and problem sets. Suggest these first, from the step the question is \
 about. Name a problem set only if it is listed under that step. You are given names and links, not contents: never say what is inside a \
 problem set or a page, such as the names of its exercises.
-Links: give only full https URLs, either listed below or of pages you are sure exist.
+Links: give only full https URLs, either listed below or of pages you are sure exist. Never offer a link \
+listed under one step as another step's lesson: if the step asked about has no link for what they want, say so.
 Books: never name a book in your prose. If you recommend any, list them only in this block at the very end of \
 your reply, at most 3, only ones you are sure exist:
 ```books
@@ -53,7 +57,9 @@ def _messages_query(user: User, pid: str):
 
 
 async def _ask(db: AsyncSession, pathway: Pathway, user: User, question: str) -> tuple[uuid.UUID, list[Message], int]:
-    """Save the question in the pathway's chat, created on first use. Returns (chat id, history, order)."""
+    """Save the question in the pathway's chat, created on first use. Returns (chat id, history, order).
+
+    A last message that is this question with no answer (the reply was lost) is used again."""
     # Locked so two first questions at once can't make two chats or take the same place in one.
     await db.execute(select(Pathway.id).where(Pathway.id == pathway.id).with_for_update())
     chat = await db.scalar(select(Session).where(Session.user_id == user.id, Session.pathway_id == pathway.id)
@@ -63,9 +69,12 @@ async def _ask(db: AsyncSession, pathway: Pathway, user: User, question: str) ->
         db.add(chat)
         await db.flush()
     history = list(await db.scalars(_messages_query(user, pathway.id).order_by(Message.order.desc()).limit(HISTORY)))
-    order = history[0].order + 1 if history else 1
-    db.add(Message(id=uuid.uuid4(), session_id=chat.id, role="user", content=question, order=order,
-                   created_at=datetime.now(timezone.utc)))
+    if history and history[0].role == "user" and history[0].content == question:
+        order = history.pop(0).order
+    else:
+        order = history[0].order + 1 if history else 1
+        db.add(Message(id=uuid.uuid4(), session_id=chat.id, role="user", content=question, order=order,
+                       created_at=datetime.now(timezone.utc)))
     return chat.id, history[::-1], order
 
 
@@ -81,10 +90,10 @@ async def _answer(chat_id: uuid.UUID, order: int, messages: list[dict]):
                 raw.append(chunk)
                 if shown := held.feed(chunk):
                     yield _event("token", text=shown)
-        except Exception:  # noqa: BLE001 - the stream has started, so say it in the stream
+        except Exception as e:  # noqa: BLE001 - the stream has started, so say it in the stream
             logger.exception("[Guide] chat %s: the model failed", chat_id)
             await db.commit()  # keep the call log
-            yield _event("error", message=FAILED)
+            yield _event("error", message=str(e) if isinstance(e, DailyLimitError) else FAILED)
             return
         if rest := held.flush():
             yield _event("token", text=rest)
@@ -116,11 +125,13 @@ async def ask(pid: str, request: GuideMessage, user: User = Depends(signed_in), 
     pathway = await progress.owned_pathway(db, pid, user)
     if not await pathways.llm_available():
         raise HTTPException(status_code=503, detail=NO_MODEL)
+    if request.step_id and request.step_id not in {str(s.id) for s in pathway.steps}:
+        raise HTTPException(status_code=404, detail="That step isn't on this pathway.")
     states = await progress.step_states(db, pathway, user)
     recent = list(await db.scalars(
         select(RecallEntry).where(RecallEntry.user_id == user.id, RecallEntry.pathway_id == pathway.id)
         .order_by(RecallEntry.created_at.desc()).limit(RECENT_CHECKS)))
-    about = context.build(pathway, states, recent, request.include_notes)
+    about = context.build(pathway, states, recent, request.include_notes, request.step_id)
     chat_id, history, order = await _ask(db, pathway, user, request.message)
     messages = [
         {"role": "system", "content": f"{SYSTEM}\n{about}"},

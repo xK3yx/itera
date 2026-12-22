@@ -1,5 +1,8 @@
 import asyncio
+import json
 import logging
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -10,10 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.catalogue.sync import sync_catalogue
+from app.config import get_settings
 from app.database import Base, get_db
 from app.main import app
 from app.models.pathway import Pathway, PathwayStep
-from app.pathways import generated, service
+from app.models.progress import RecallEntry, ReviewCard
+from app.models.user import User
+from app.pathways import books, generated, service
+from app.services import llm_tracker
+from app.services.llm_client import DailyLimitError
 from tests.conftest import register
 
 pytestmark = pytest.mark.asyncio
@@ -71,9 +79,6 @@ async def env(tmp_path, monkeypatch):
     async def available():
         return llm["on"]
 
-    async def no_choice(skill, candidates):
-        return None
-
     async def outline_reply(messages, **kwargs):
         return {"title": "Watercolour", "steps": [
             {"title": f"Topic {n}", "goal": "Paint", "hours": 3, "key_points": ["a", "b", "c"],
@@ -85,7 +90,6 @@ async def env(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "session_factory", factory)
     monkeypatch.setattr(service, "new_client", web.client)
     monkeypatch.setattr(service, "llm_available", available)
-    monkeypatch.setattr(service, "llm_choose_course", no_choice)
     monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", outline_reply)
     monkeypatch.setattr(generated, "llm_propose_books", no_books)
     app.dependency_overrides[get_db] = override
@@ -216,8 +220,8 @@ async def test_no_llm_and_an_unknown_skill_is_a_503(env):
     res = await env.client.post("/api/pathways/", json={"text": "knitting"})
     assert res.status_code == 503
     assert res.json()["detail"] == (
-        '"knitting" isn\'t in the course catalogue yet, and AI pathways need GROQ_API_KEY or a local Ollama. '
-        "Add one to .env and restart.")
+        '"knitting" has no course in the catalogue, so AI has to write it, and none is set up. '
+        "Put a free Groq key in GROQ_API_KEY in the .env file, then run: docker compose up -d")
     assert (await _get(env, await _built(env, "python")))["status"] == "ready"
 
 
@@ -254,6 +258,40 @@ async def test_claim_sets_the_owner_once(env):
     listed = (await env.client.get("/api/pathways/", headers=alice)).json()
     assert [(p["id"], p["step_count"], p["status"]) for p in listed] == [(pid, 3, "ready")]
     assert (await env.client.get("/api/pathways/", headers=bob)).json() == []
+
+
+async def test_the_list_counts_what_this_learner_recalled(env):
+    alice, _ = await _two_users(env)
+    pid = await _built(env, headers=alice)
+    steps = [s["id"] for s in (await _get(env, pid, alice))["steps"]]
+    for step_id in (steps[0], steps[0], steps[1]):
+        res = await env.client.post(f"/api/progress/pathways/{pid}/steps/{step_id}/recall",
+                                    json={"text": "what I know", "mark": "got"}, headers=alice)
+        assert res.status_code == 201, res.text
+
+    missed = await env.client.post(f"/api/progress/pathways/{pid}/steps/{steps[2]}/recall",
+                                   json={"text": "no idea", "mark": "missed"}, headers=alice)
+    assert missed.status_code == 201, missed.text  # in the review box, but not in the count
+
+    now = datetime.now(timezone.utc)
+    async with env.factory() as db:
+        ids = {u.username: u.id for u in (await db.execute(select(User))).scalars()}
+        first, second = [await db.get(ReviewCard, (ids["alice"], uuid.UUID(s))) for s in steps[:2]]
+        first.learned_at, first.due_at = now, None
+        second.due_at = now - timedelta(minutes=1)
+        db.add(RecallEntry(user_id=ids["bob"], pathway_id=pid, step_id=uuid.UUID(steps[2]), step_position=3,
+                           step_title="x", text="not alice's", mark="got"))
+        db.add(ReviewCard(user_id=ids["bob"], pathway_id=pid, step_id=uuid.UUID(steps[2]), box=1, due_at=now,
+                          learned_at=None, last_mark="got"))
+        await db.commit()
+
+    async def listed():
+        (row,) = (await env.client.get("/api/pathways/", headers=alice)).json()
+        return row["skill"], row["recalled"], row["learned"], row["due"]
+
+    assert await listed() == ("python", 2, 1, 1)
+    await env.client.patch(f"/api/progress/pathways/{pid}", json={"review_enabled": False}, headers=alice)
+    assert await listed() == ("python", 2, 1, 0)
 
 
 async def test_track_makes_an_independent_copy(env):
@@ -297,18 +335,52 @@ async def test_what_the_learner_knows_is_saved_as_background(env):
     assert saved.request["text"] == "python" and saved.request["background"] == "I know Excel"
 
 
-async def test_the_model_can_fall_back_to_the_full_text(env, monkeypatch):
-    """The rest ("something fun") matches nothing, so the whole request is matched and kept."""
-    async def choose(skill, candidates):
-        return candidates[0].id if "python" in skill else None
+async def test_the_outline_request_can_choose_a_course(env, monkeypatch):
+    """No rule matches "scripting", so the request that would outline it is offered the courses."""
+    asked = []
 
-    monkeypatch.setattr(service, "llm_choose_course", choose)
-    pid = await _built(env, "something fun, I know python")
+    async def reply(messages, **kwargs):
+        asked.append(" ".join(m["content"] for m in messages))
+        return {"course_id": "cs50p"}
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", reply)
+    pid = await _built(env, "scripting, I know Excel")
     async with env.factory() as db:
         saved = await db.get(Pathway, pid)
-    assert saved.kind == "anchored" and saved.status == "ready"
-    assert saved.skill == "something fun i know python"
-    assert saved.request["text"] == "something fun, I know python"
+    assert saved.kind == "anchored" and saved.status == "ready" and saved.course_id == "cs50p"
+    assert saved.request["text"] == "scripting" and saved.request["background"] == "I know Excel"
+    assert len(asked) == 1 and "cs50p: " in asked[0]
+    assert (await _get(env, pid))["steps"]
+
+
+async def test_an_ai_written_pathway_needs_three_requests(env, monkeypatch):
+    """Counted at the provider, so nothing that reaches the model can slip past."""
+    asked = []
+    steps = [{"title": f"Topic {n}", "goal": "Paint", "hours": 3, "key_points": ["a", "b", "c"]}
+             for n in range(1, 7)]
+    replies = {"You plan self-study": {"title": "Watercolour", "steps": steps},
+               "You choose a video": {"videos": {str(n): 2 for n in range(1, 7)}},
+               "You recommend real": {"books": []}}
+
+    async def provider(messages, temperature, max_tokens):
+        kind = next(k for k in replies if messages[0]["content"].startswith(k))
+        asked.append(kind)
+        return json.dumps(replies[kind]), "model", "groq"
+
+    async def videos(client, key, query, language, **kwargs):
+        return [{"title": t, "url": f"https://www.youtube.com/watch?v={t}", "channel": "c"} for t in ("a", "b")]
+
+    monkeypatch.setitem(llm_tracker._PROVIDER_CALLS, "groq", provider)
+    monkeypatch.setitem(llm_tracker._PROVIDER_CALLS, "ollama", provider)
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", llm_tracker.tracked_llm_call_with_json_retry)
+    monkeypatch.setattr(generated, "llm_propose_books", books.llm_propose_books)
+    monkeypatch.setattr(generated, "find_youtube", videos)
+    monkeypatch.setattr(get_settings(), "youtube_api_key", "key")
+    pid = await _built(env, "watercolour painting")
+    assert asked == list(replies)
+    saved = await _get(env, pid)
+    assert saved["status"] == "ready"
+    assert [[r["title"] for r in s["resources"] if r["kind"] == "video"] for s in saved["steps"]] == [["b"]] * 6
 
 
 async def test_no_connection_is_held_while_the_outline_is_written(env, monkeypatch):
@@ -338,23 +410,41 @@ async def test_no_connection_is_held_while_the_outline_is_written(env, monkeypat
 
 
 async def test_only_a_few_generated_pathways_build_at_once(env, monkeypatch):
-    running, most = 0, 0
-    outline = generated.tracked_llm_call_with_json_retry
+    """Outlines are held until released, so nothing here depends on how fast the machine is."""
+    asked = service.GENERATING_AT_ONCE + 3
+    running, most, matched = 0, 0, 0
+    release, all_queued = asyncio.Event(), asyncio.Event()
+    outline, match = generated.tracked_llm_call_with_json_retry, service.match_request
 
-    async def slow(messages, **kwargs):
+    async def held(messages, **kwargs):
         nonlocal running, most
         running += 1
         most = max(most, running)
-        await asyncio.sleep(0.2)
+        await release.wait()
         running -= 1
         return await outline(messages, **kwargs)
 
-    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", slow)
-    for n in range(service.GENERATING_AT_ONCE + 3):
+    async def counted(text, background, courses, choose):
+        nonlocal matched
+        result = await match(text, background, courses, choose)
+        if choose is not None:  # the build's match; it goes on to wait its turn without pausing
+            matched += 1
+            if matched == asked:
+                all_queued.set()
+        return result
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", held)
+    monkeypatch.setattr(service, "match_request", counted)
+    for n in range(asked):
         await _create(env, f"watercolour {n}")
+    await asyncio.wait_for(all_queued.wait(), 5)  # a hang fails here; the outcome doesn't turn on the time
+
+    queued = set(service.tasks)
     anchored = await _create(env, "python")
-    await asyncio.sleep(0.1)
-    assert (await env.client.get(f"/api/pathways/{anchored}")).json()["status"] == "ready"  # never queued
+    await asyncio.wait_for(asyncio.gather(*(service.tasks - queued)), 5)  # never queued
+    assert (await env.client.get(f"/api/pathways/{anchored}")).json()["status"] == "ready"
+
+    release.set()
     await _finish()
     assert most == service.GENERATING_AT_ONCE
 
@@ -378,3 +468,52 @@ async def test_a_failure_is_recorded_even_if_the_database_hiccups(env, monkeypat
     pid = await _built(env)
     saved = (await env.client.get(f"/api/pathways/{pid}")).json()
     assert saved["status"] == "failed" and saved["error"] == service.FAILED_MESSAGE
+
+
+async def test_a_tracked_copy_does_not_carry_the_authors_background(env):
+    alice, bob = await _two_users(env)
+    pid = await _built(env, headers=alice)
+    async with env.factory() as db:
+        source = await db.get(Pathway, pid)
+        source.request = {**source.request, "background": "I was laid off", "goal": "Get hired", "hours_per_week": 4}
+        await db.commit()
+    copy = (await env.client.post(f"/api/pathways/{pid}/track", headers=bob)).json()["id"]
+    async with env.factory() as db:
+        assert (await db.get(Pathway, copy)).request == {"text": (await db.get(Pathway, pid)).request["text"]}
+
+
+async def test_the_list_counts_cards_due_by_the_end_of_the_learners_day(env):
+    alice, _ = await _two_users(env)
+    pid = await _built(env, headers=alice)
+    step = (await _get(env, pid, alice))["steps"][0]["id"]
+    await env.client.post(f"/api/progress/pathways/{pid}/steps/{step}/recall",
+                          json={"text": "what I know", "mark": "got"}, headers=alice)
+    now = datetime.now(timezone.utc)
+    async with env.factory() as db:
+        card = (await db.execute(select(ReviewCard))).scalar_one()
+        card.due_at = now + timedelta(hours=2)
+        await db.commit()
+
+    async def due(**params):
+        (row,) = (await env.client.get("/api/pathways/", params=params, headers=alice)).json()
+        return row["due"]
+
+    assert await due() == 0
+    assert await due(by=(now + timedelta(hours=1)).isoformat()) == 0
+    assert await due(by=(now + timedelta(hours=3)).isoformat()) == 1
+
+
+async def test_a_used_up_day_is_what_the_building_page_says(env, monkeypatch):
+    asked = []
+
+    async def used_up(messages, **kwargs):
+        asked.append(kwargs["call_type"])
+        raise DailyLimitError()
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", used_up)
+    pid = await _built(env, "watercolour painting")
+    saved = await _get(env, pid)
+    assert (saved["status"], saved["error"]) == ("failed", str(DailyLimitError()))
+    assert asked == ["pathway_outline"]  # asking again would not help
+    anchored = await _built(env, "python")
+    assert (await _get(env, anchored))["status"] == "ready"

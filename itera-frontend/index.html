@@ -2,9 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Itera — AI Learning Coach</title>
+    <meta name="theme-color" content="#1d3a8a" />
+    <meta name="description" content="A learning pathway for any skill: ordered steps, real material and practice." />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>Itera: a learning pathway for any skill</title>
+    <!-- The theme, before first paint, so dark never flashes white. Mirrors src/lib/theme.js. -->
+    <script>
+      (function () {
+        var choice = 'device'
+        try {
+          choice = JSON.parse(localStorage.getItem('itera-theme')) || 'device'
+        } catch (e) {}
+        var dark = choice === 'dark' || (choice !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        var root = document.documentElement
+        root.dataset.theme = dark ? 'dark' : 'light'
+        root.style.colorScheme = root.dataset.theme
+        var meta = document.querySelector('meta[name=theme-color]')
+        if (meta && dark) meta.content = '#1b2f6b'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

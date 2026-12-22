@@ -39,7 +39,7 @@ def _links_of(pathway: Pathway) -> list[str]:
         urls.append(pathway.next_course["url"])
     for step in pathway.steps:
         urls += [r["url"] for r in step.resources or []]
-        urls += [s["url"] for s in step.problem_sets or []]
+        urls += [s["url"] for s in step.problem_sets or [] if "url" in s]  # a hands-on task has no link
     return urls
 
 
@@ -68,7 +68,7 @@ def _repair(pathway: Pathway, dead: set[str], course: Course | None) -> dict:
                 resources.append({**resource, "url": course.url, "note": FALLBACK_NOTE})
         if resources != step.resources:
             step.resources = resources
-        kept = [(n, s) for n, s in enumerate(step.problem_sets or []) if s["url"] not in dead]
+        kept = [(n, s) for n, s in enumerate(step.problem_sets or []) if s.get("url") not in dead]
         if len(kept) != len(step.problem_sets or []):
             step.problem_sets = [s for _, s in kept]
             renumbered[step.id] = {old: new for new, (old, _) in enumerate(kept)}

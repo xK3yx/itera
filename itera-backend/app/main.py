@@ -8,7 +8,7 @@ from app import jobs
 from app.config import get_settings
 from app.routers import admin, auth, guide, pathways, progress, users
 
-APP_VERSION = "3.2.0"
+APP_VERSION = "4.0.0"
 
 settings = get_settings()
 
@@ -30,7 +30,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     lifespan=lifespan,
     title="Itera API",
-    description="Personalized AI learning roadmap generator",
+    description="Learning pathways, recall and review",
     version=APP_VERSION,
     docs_url="/docs",
     redoc_url="/redoc"

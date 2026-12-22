@@ -29,7 +29,8 @@ async def seed(db, client):
         steps[pid] = str(uuid.uuid4())
         db.add(Pathway(id=pid, owner_id=user_id, skill="s", request={"text": "s"}, kind="anchored", title=title,
                        status="ready",
-                       steps=[PathwayStep(id=steps[pid], position=1, title="Loops", goal="g", hours=2)]))
+                       steps=[PathwayStep(id=steps[pid], position=1, title="Loops", goal="g", hours=2,
+                                          key_points=["for", "while"])]))
     await db.commit()
     for text, pid, when in (("oct py", PY, at(10, 5)), ("nov data", DATA, at(11, 2)), ("nov py", PY, at(11, 20)),
                             ("dec data", DATA, at(12, 1)), ("dec py", PY, at(12, 9))):
@@ -58,7 +59,8 @@ async def test_newest_first_across_pathways_grouped_by_month(client, db_session)
     assert data["next_before"] is None
     entry = data["months"][0]["entries"][0]
     assert set(entry) == {"id", "created_at", "pathway_id", "pathway_title", "step_position", "step_title", "text",
-                          "built", "mark", "feedback"}
+                          "built", "mark", "feedback", "key_points"}
+    assert entry["key_points"] == ["for", "while"]  # feedback is read against these
     assert (entry["pathway_id"], entry["pathway_title"]) == (PY, "CS50P")
 
 

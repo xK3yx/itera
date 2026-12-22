@@ -8,7 +8,8 @@ settings = get_settings()
 engine = create_async_engine(
     settings.database_url,
     echo=settings.debug,
-    future=True
+    future=True,
+    pool_pre_ping=True,  # a restarted database leaves dead connections in the pool
 )
 
 # Create async session factory
