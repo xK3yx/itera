@@ -1,0 +1,22 @@
+import useAuthStore from '../../store/authStore'
+import AuthForm from './AuthForm'
+
+const FIELDS = [
+  { name: 'email', label: 'Email', type: 'email', autoComplete: 'email' },
+  { name: 'username', label: 'Username', autoComplete: 'username' },
+  { name: 'password', label: 'Password', type: 'password', autoComplete: 'new-password' },
+]
+
+export default function SignUpPage() {
+  const signUp = useAuthStore((s) => s.signUp)
+  return (
+    <AuthForm
+      title="Create your account"
+      fields={FIELDS}
+      action={({ email, username, password }) => signUp(email, username, password)}
+      submit="Create account"
+      busyLabel="Creating your account…"
+      other={{ question: 'Already have an account?', label: 'Sign in', to: '/signin' }}
+    />
+  )
+}

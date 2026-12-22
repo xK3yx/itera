@@ -1,5 +1,10 @@
 // Routes only. The URL holds the place.
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
 import { Route, Routes } from 'react-router-dom'
+import SignInPage from './features/auth/SignInPage'
+import SignUpPage from './features/auth/SignUpPage'
+import useAuthStore from './store/authStore'
 import Shell from './ui/Shell'
 
 // Screens of later sessions.
@@ -12,10 +17,25 @@ function NotBuiltYet({ title }) {
   )
 }
 
+// Another learner on this device must not see the last one's answers.
+function useForgetOnSignOut() {
+  const queryClient = useQueryClient()
+  useEffect(
+    () =>
+      useAuthStore.subscribe((state, previous) => {
+        if (previous.token && state.token !== previous.token) queryClient.clear()
+      }),
+    [queryClient],
+  )
+}
+
 export default function App() {
+  useForgetOnSignOut()
   return (
     <Shell>
       <Routes>
+        <Route path="/signin" element={<SignInPage />} />
+        <Route path="/signup" element={<SignUpPage />} />
         <Route path="/pathways" element={<NotBuiltYet title="Pathways" />} />
         <Route path="/review" element={<NotBuiltYet title="Review box" />} />
         <Route path="/journal" element={<NotBuiltYet title="Journal" />} />

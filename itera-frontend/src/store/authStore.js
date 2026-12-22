@@ -1,6 +1,7 @@
 // Only the sign-in lives here. The server keeps everything else.
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
+import { api } from '../lib/api'
 
 // A blocked or full localStorage must never break signing in for the visit.
 const safeStorage = {
@@ -27,11 +28,19 @@ const safeStorage = {
   },
 }
 
+// Both ways in answer with a token and the user.
+const enter = async (set, path, body) => {
+  const { access_token, user } = await api(path, { method: 'POST', body })
+  set({ token: access_token, user })
+}
+
 const useAuthStore = create(
   persist(
     (set) => ({
       user: null,
       token: null,
+      signIn: (email, password) => enter(set, '/api/v1/auth/login', { email, password }),
+      signUp: (email, username, password) => enter(set, '/api/v1/auth/register', { email, username, password }),
       signOut: () => set({ user: null, token: null }),
     }),
     {

@@ -11,14 +11,9 @@ import './index.css'
 import App from './App.jsx'
 import { createQueryClient } from './lib/queryClient'
 import { initTheme } from './lib/theme'
-import useAuthStore from './store/authStore'
 
 initTheme()
 const queryClient = createQueryClient()
-// Another learner on this device must not see the last one's answers.
-useAuthStore.subscribe((state, previous) => {
-  if (previous.token && state.token !== previous.token) queryClient.clear()
-})
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
