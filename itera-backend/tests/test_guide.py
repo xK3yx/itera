@@ -102,6 +102,10 @@ def same_database(monkeypatch, db_session):
     monkeypatch.setattr(guide, "session_factory", factory)
 
 
+def page(step: str, kind: str) -> str:
+    return f"https://live.example/{step.lower()}/{kind}"
+
+
 async def seed(db, client):
     """alice's pathway: Functions recalled partly, Loops missed twice, Files not started."""
     alice = await register(client, "a@example.com", "alice")
@@ -113,7 +117,10 @@ async def seed(db, client):
         request={"text": "python", "background": "career switcher", "hours_per_week": 5, "weeks": 26},
         kind="anchored", title="CS50P", status="ready",
         steps=[PathwayStep(id=ids[n], position=n + 1, title=title, goal=f"learn {title.lower()}", hours=2,
-                           key_points=["a", "b", "c"])
+                           key_points=["a", "b", "c"],
+                           resources=[{"kind": "lecture", "title": f"{title} lecture", "url": page(title, "lecture"),
+                                       "source": "CS50"}],
+                           problem_sets=[{"title": f"{title} set", "url": page(title, "set")}])
                for n, title in enumerate(["Functions", "Loops", "Files"])],
     ))
     await db.commit()
@@ -184,6 +191,22 @@ async def test_the_model_knows_the_learner_but_not_their_notes(client, db_sessio
                      "Partly: Functions", "Files [current]"):
         assert expected in model.prompt
     assert "note about" not in model.prompt and "loops note" not in model.prompt
+
+
+async def test_the_model_is_given_the_pathways_own_material(client, db_session, model):
+    """In full for the step they are on and the ones they missed, by title for the rest."""
+    alice, _ = await seed(db_session, client)
+    await events(client, alice, "I keep missing Loops. What should I read?")
+    for step in ("Loops", "Files"):  # missed, current
+        for expected in (f"{step} lecture", f"{step} set", page(step, "lecture"), page(step, "set")):
+            assert expected in model.prompt
+    assert "Functions lecture" in model.prompt and "Functions set" in model.prompt
+    assert page("Functions", "lecture") not in model.prompt and page("Functions", "set") not in model.prompt
+    # each step's material sits under that step
+    loops = model.prompt.split("2. Loops")[1].split("3. Files")[0]
+    assert "Loops set" in loops and "Files set" not in loops and "Functions set" not in loops
+    rules = model.calls[-1][0]["content"]
+    assert "Suggest these first" in rules and "Name a problem set only if" in rules
 
 
 async def test_notes_are_included_when_ticked(client, db_session, model):
