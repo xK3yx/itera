@@ -36,8 +36,8 @@ SYSTEM = """You are Itera's study guide, helping one learner with one pathway. A
 and concretely (under 200 words), using what you are told about them below.
 
 Links: give only full https URLs of pages you are sure exist.
-Books: do not describe a book in your prose unless it is also in the list below. If you recommend any, end your \
-reply with exactly this block, at most 3 books, only ones you are sure exist:
+Books: never name a book in your prose. If you recommend any, list them only in this block at the very end of \
+your reply, at most 3, only ones you are sure exist:
 ```books
 [{"title": "...", "author": "..."}]
 ```
