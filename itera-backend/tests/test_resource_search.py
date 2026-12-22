@@ -130,6 +130,28 @@ def test_keeps_one_result_per_channel():
     assert len({c["channel"] for c in picked}) == 2
 
 
+@pytest.mark.parametrize("cram", [
+    "Python Decorators One Shot Full Course", "Python Decorators One-Shot", "Python Decorators Revision",
+    "Python Decorators 3rd Semester", "Python Decorators MCQ", "Python Decorators MCQs",
+    "Python Decorators Previous Year Questions",
+])
+def test_exam_cram_ranks_below_an_ordinary_lesson(cram):
+    picked = rs.select([
+        _video(cram, "Corey Schafer", views=5_000_000, vid="cram"),
+        _video("Python Decorators Tutorial", "Small Channel", minutes=25, views=900, vid="lesson"),
+    ], "python decorators", "python", limit=2)
+    assert [c["id"] for c in picked] == ["lesson", "cram"]
+
+
+@pytest.mark.parametrize("query, learner", [("python revision", ""), ("python decorators", "Python revision")])
+def test_a_learner_who_asked_for_revision_gets_it(query, learner):
+    picked = rs.select([
+        _video("Python Decorators Revision", "Corey Schafer", views=5_000_000, vid="cram"),
+        _video("Python Decorators Tutorial", "Small Channel", minutes=25, views=900, vid="lesson"),
+    ], query, "python", limit=2, learner=learner)
+    assert picked[0]["id"] == "cram"
+
+
 def test_iso_durations():
     assert rs._iso_minutes("PT1H30M") == 90
     assert rs._iso_minutes("PT45S") == 0.75
@@ -258,3 +280,21 @@ async def test_retries_a_short_burst_limit(monkeypatch):
 
 async def _noop():
     return None
+
+
+@pytest.mark.asyncio
+async def test_a_spent_daily_quota_is_not_retried(monkeypatch):
+    calls = []
+
+    async def no_sleep(seconds):
+        raise AssertionError("waiting cannot bring back a daily quota")
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(429, json={"error": {"message": "Quota exceeded for limit 'Search Queries per day'"}})
+
+    monkeypatch.setattr(rs.asyncio, "sleep", no_sleep)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(RuntimeError, match="429"):
+            await rs._yt_search(client, "key", "law", "video")
+    assert len(calls) == 1

@@ -1,10 +1,17 @@
-from pydantic_settings import BaseSettings
+import os
+import secrets
+import sys
 from functools import lru_cache
 from pathlib import Path
 
-# Resolve .env relative to this file so the app loads correctly
-# regardless of which directory uvicorn is launched from
-_ENV_FILE = str(Path(__file__).parent.parent / ".env")
+from pydantic import ValidationError
+from pydantic_settings import BaseSettings
+
+from app.env_files import SECRET_KEYS, ensure_local_secrets, read_env_file
+
+# Repo root (parents[2] of app/config.py), so a root .env works outside Docker.
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_ENV_FILE = _REPO_ROOT / ".env"
 
 
 class Settings(BaseSettings):
@@ -17,14 +24,11 @@ class Settings(BaseSettings):
     database_url: str
 
     # CORS: comma-separated list of allowed frontend origins
-    cors_origins: str = "http://localhost,http://localhost:80,http://localhost:5173"
+    cors_origins: str = "http://localhost:8080,http://localhost:5173"
 
     # Admin: comma-separated emails allowed to use /api/v3/admin/* endpoints.
     # Empty means admin endpoints are disabled for everyone.
     admin_emails: str = ""
-
-    # ChromaDB persistence directory (mounted as a volume in Docker)
-    chroma_path: str = "./chroma_data"
 
     # Which LLM provider to try first: "groq" or "ollama". The other is the fallback.
     # Groq is skipped when GROQ_API_KEY is empty.
@@ -37,13 +41,17 @@ class Settings(BaseSettings):
     # Groq (hosted LLM). Groq retires models regularly; override via GROQ_MODEL.
     groq_api_key: str = ""
     groq_model: str = "openai/gpt-oss-120b"
+    # Used when the main model has reached its daily limit.
+    groq_fallback_model: str = "openai/gpt-oss-20b"
     # Groq's free tier has a low tokens-per-minute limit. The OpenAI SDK retries
     # 429s using Groq's retry-after header; this sets how many times.
     groq_max_retries: int = 8
 
-    # Max concurrent LLM calls when generating a roadmap's knowledge base.
-    # Keep this low on Groq's free tier to stay under its rate limit.
-    kb_concurrency: int = 1
+    # Daily housekeeping (cache warming, link checks, expiry) inside the API process.
+    run_jobs: bool = True
+
+    # Sent to Wikipedia in the User-Agent, as Wikimedia asks. A URL or email; set your own if you prefer.
+    wikipedia_contact: str = "https://github.com/xK3yx/itera"
 
     # YouTube
     youtube_api_key: str = ""
@@ -51,7 +59,7 @@ class Settings(BaseSettings):
     # JWT
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"
-    jwt_expire_minutes: int = 1440
+    jwt_expire_minutes: int = 43200  # 30 days
 
     @property
     def llm_provider_order(self) -> list[str]:
@@ -70,11 +78,54 @@ class Settings(BaseSettings):
     def admin_email_set(self) -> set[str]:
         return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
 
-    class Config:
-        env_file = _ENV_FILE
-        extra = "allow"
+    model_config = {"extra": "ignore"}
+
+    @classmethod
+    def settings_customise_sources(cls, settings_cls, init_settings, env_settings, dotenv_settings, file_secret_settings):
+        # Everything is merged by load_settings(); nothing else is read implicitly.
+        return (init_settings,)
+
+
+_HINTS = {
+    "DATABASE_URL": "e.g. postgresql+asyncpg://user:password@db:5432/itera",
+    "SECRET_KEY": "any long random string (generated automatically when left as change-me)",
+    "JWT_SECRET_KEY": "any long random string (generated automatically when left as change-me)",
+}
+
+
+def load_settings(env_file: Path | None = None, state_dir: Path | None = None) -> Settings:
+    """Build Settings. Precedence: environment variables > secrets.env > .env."""
+    env_file = Path(env_file) if env_file else _ENV_FILE
+    state_dir = Path(state_dir) if state_dir else Path(os.environ.get("ITERA_STATE_DIR") or _REPO_ROOT / ".itera-state")
+
+    values = read_env_file(env_file)
+    values.update({k: v for k, v in os.environ.items() if k.upper() in {n.upper() for n in Settings.model_fields}})
+    values = {k.upper(): v for k, v in values.items()}
+    # An empty value means "unset": fall back to the default (or report it missing).
+    values = {k: v for k, v in values.items() if v != "" or k in ("GROQ_API_KEY", "YOUTUBE_API_KEY", "ADMIN_EMAILS")}
+
+    try:
+        values = ensure_local_secrets(state_dir / "secrets.env", values)
+    except OSError as e:
+        print(f"WARNING: could not save generated secrets in {state_dir} ({e}); "
+              "they will change on restart.", file=sys.stderr)
+        for key in SECRET_KEYS:
+            if not values.get(key) or values[key].startswith("change-me"):
+                values[key] = secrets.token_urlsafe(48)[:64]
+
+    fields = {n.upper(): n for n in Settings.model_fields}
+    try:
+        return Settings(**{fields[k]: v for k, v in values.items() if k in fields})
+    except ValidationError as e:
+        lines = ["Itera cannot start: fix these settings in your .env file:"]
+        for err in e.errors():
+            name = str(err["loc"][0]).upper() if err["loc"] else "?"
+            hint = _HINTS.get(name, err["msg"])
+            what = "is missing" if err["type"] == "missing" else "is invalid"
+            lines.append(f"  - {name} {what}: {hint}")
+        raise SystemExit("\n".join(lines)) from None
 
 
 @lru_cache()
 def get_settings() -> Settings:
-    return Settings()
+    return load_settings()

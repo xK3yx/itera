@@ -1,0 +1,52 @@
+courses:
+  - id: cs50p
+    title: CS50's Introduction to Programming with Python
+    institution: Harvard University
+    url: https://cs50.harvard.edu/python/
+    cost_note: free to audit
+    level: beginner
+    priority: 1
+    next_course_id: cs50x
+    tags: [python, programming]
+    aliases: [py]
+    prerequisites: []
+    readings:
+      - title: Automate the Boring Stuff with Python
+        author: Al Sweigart
+        chapter_note: Read chapter 2 alongside conditionals
+        unit: 2
+    units:
+      - title: Functions, Variables
+        url: https://cs50.harvard.edu/python/weeks/0/
+        hours: 8
+        problem_sets:
+          - name: Indoor Voice
+            url: https://cs50.harvard.edu/python/psets/0/indoor/
+        key_points: [Call functions, Store values in variables, Return results from your own functions]
+      - title: Conditionals
+        url: https://cs50.harvard.edu/python/weeks/1/
+        hours: 8
+        problem_sets: []
+        key_points: [Branch with if and else, Compare values, Combine conditions with and or]
+      - title: Loops
+        url: https://cs50.harvard.edu/python/weeks/2/
+        hours: 9
+        problem_sets:
+          - name: camelCase
+            url: https://cs50.harvard.edu/python/psets/2/camel/
+        key_points: [Repeat work with while, Iterate with for, Use lists and dictionaries]
+  - id: cs50x
+    title: CS50x Introduction to Computer Science
+    institution: Harvard University
+    url: https://cs50.harvard.edu/x/
+    cost_note: free to audit
+    level: intermediate
+    priority: 2
+    tags: [computer science, python]
+    aliases: [cs50]
+    prerequisites: [cs50p]
+    units:
+      - title: Scratch
+        url: https://cs50.harvard.edu/x/weeks/0/
+        hours: 10
+        key_points: [Sequence instructions, Use loops, Use conditions]

@@ -5,12 +5,49 @@ The provider order (LLM_PRIMARY) lives in app/services/llm_tracker.py.
 import json
 import re
 import logging
-from openai import AsyncOpenAI, OpenAI
+import time
+from openai import AsyncOpenAI, DefaultAsyncHttpxClient, OpenAI, RateLimitError
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
 _GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
+# Groq names the window in its message: "... on requests per day (RPD): Limit 100 ...".
+_PER_DAY = re.compile(r"per day|\((?:RPD|TPD)\)")
+REST_S = 15 * 60
+used_up: dict[str, float] = {}  # model -> when to try it again (monotonic)
+
+
+class DailyLimitError(Exception):
+    """Every Groq model has used up its day. The message is safe to show."""
+
+    def __init__(self):
+        super().__init__("The free AI limit for today is used up. Course pathways, recall and review still work.")
+
+
+def open_models() -> list[str]:
+    """The main model, then the second, leaving out any that used up its day in the last 15 minutes."""
+    s = get_settings()
+    return [m for m in dict.fromkeys((s.groq_model, s.groq_fallback_model))
+            if m and used_up.get(m, 0) <= time.monotonic()]
+
+
+def is_daily_limit(err: Exception) -> bool:
+    return isinstance(err, RateLimitError) and bool(_PER_DAY.search(str(err)))
+
+
+def rest(model: str) -> None:
+    logger.warning("[LLM] %s has reached its daily limit; leaving it for %d minutes", model, REST_S // 60)
+    used_up[model] = time.monotonic() + REST_S
+
+
+async def _no_retry_after_a_daily_limit(response) -> None:
+    """The SDK waits and retries every 429. Waiting cannot help with a day's limit."""
+    if response.status_code == 429:
+        await response.aread()
+        if _PER_DAY.search(response.text):
+            response.headers["x-should-retry"] = "false"
 
 
 def groq_kwargs(model: str, max_tokens: int) -> dict:
@@ -34,8 +71,11 @@ def groq_client(async_client: bool = True):
     so extra retries ride out the free tier's tokens-per-minute limit.
     """
     s = get_settings()
-    cls = AsyncOpenAI if async_client else OpenAI
-    return cls(base_url=_GROQ_BASE_URL, api_key=s.groq_api_key, max_retries=s.groq_max_retries)
+    options = {"base_url": _GROQ_BASE_URL, "api_key": s.groq_api_key, "max_retries": s.groq_max_retries}
+    if not async_client:
+        return OpenAI(**options)
+    hooks = {"response": [_no_retry_after_a_daily_limit]}
+    return AsyncOpenAI(**options, http_client=DefaultAsyncHttpxClient(event_hooks=hooks))
 
 
 def extract_and_parse_json(raw_text: str) -> dict:

@@ -1,98 +1,80 @@
-import { useEffect, useState } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import ProfileSetup from './pages/ProfileSetup'
-import Recommendations from './pages/Recommendations'
-import RoadmapView from './pages/RoadmapView'
-import Navbar from './components/Navbar'
+// Routes only. The URL holds the place.
+import { useQueryClient } from '@tanstack/react-query'
+import { lazy, Suspense, useEffect } from 'react'
+import { Link, Route, Routes, useMatch } from 'react-router-dom'
+import SignInPage from './features/auth/SignInPage'
+import SignUpPage from './features/auth/SignUpPage'
+import MyPathwaysPage from './features/pathway/MyPathwaysPage'
+import PathwayPage from './features/pathway/PathwayPage'
+import StartPage from './features/start/StartPage'
+import { useTitle } from './hooks/useTitle'
 import useAuthStore from './store/authStore'
-import './store/themeStore' // apply saved theme before first render
+import Shell from './ui/Shell'
 
-function ProtectedRoute({ children }) {
-  const token = useAuthStore((state) => state.token)
-  return token ? children : <Navigate to="/login" replace />
-}
+// Loaded when first opened: a first visit needs none of them.
+const RecallPage = lazy(() => import('./features/recall/RecallPage'))
+const ReviewPage = lazy(() => import('./features/recall/ReviewPage'))
+const JournalPage = lazy(() => import('./features/journal/JournalPage'))
+const PrintPage = lazy(() => import('./features/print/PrintPage'))
 
-function ProfileGuard({ children }) {
-  const user = useAuthStore((state) => state.user)
-  if (!user?.profile_completed) return <Navigate to="/profile-setup" replace />
-  return children
-}
-
-function AppLayout() {
-  const token = useAuthStore((state) => state.token)
-  const location = useLocation()
-  const hideNavbar = ['/login', '/register'].includes(location.pathname)
-
+function NotHere() {
+  useTitle('Not here')
   return (
-    <>
-      {token && !hideNavbar && <Navbar />}
-      <Routes>
-        <Route path="/" element={<Navigate to="/recommendations" replace />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route
-          path="/profile-setup"
-          element={
-            <ProtectedRoute>
-              <ProfileSetup />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/edit-profile"
-          element={
-            <ProtectedRoute>
-              <ProfileSetup isEditing />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/recommendations"
-          element={
-            <ProtectedRoute>
-              <ProfileGuard>
-                <Recommendations />
-              </ProfileGuard>
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/roadmaps/:roadmapId"
-          element={
-            <ProtectedRoute>
-              <ProfileGuard>
-                <RoadmapView />
-              </ProfileGuard>
-            </ProtectedRoute>
-          }
-        />
-        <Route path="*" element={<Navigate to="/recommendations" replace />} />
-      </Routes>
-    </>
+    <div className="mx-auto max-w-2xl">
+      <h1 className="text-3xl font-bold">Not here</h1>
+      <p className="mt-2">
+        There is no page at this address. <Link to="/">Start a pathway</Link>
+      </p>
+    </div>
+  )
+}
+
+// Another learner on this device must not see the last one's answers.
+function useForgetOnSignOut() {
+  const queryClient = useQueryClient()
+  useEffect(
+    () =>
+      useAuthStore.subscribe((state, previous) => {
+        if (previous.token && state.token !== previous.token) queryClient.clear()
+      }),
+    [queryClient],
   )
 }
 
 export default function App() {
-  const [ready, setReady] = useState(false)
-  const hydrateUser = useAuthStore((s) => s.hydrateUser)
-
-  useEffect(() => {
-    hydrateUser().finally(() => setReady(true))
-  }, [hydrateUser])
-
-  if (!ready) {
+  useForgetOnSignOut()
+  // The print view is a document: no top bar, nothing around it.
+  if (useMatch('/p/:pid/print')) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-blue-500 border-t-transparent" />
-      </div>
+      <Suspense fallback={null}>
+        <Routes>
+          <Route path="/p/:pid/print" element={<PrintPage />} />
+        </Routes>
+      </Suspense>
     )
   }
-
   return (
-    <BrowserRouter>
-      <AppLayout />
-    </BrowserRouter>
+    <Shell>
+      <Suspense
+        fallback={
+          <p role="status" className="text-muted">
+            Opening…
+          </p>
+        }
+      >
+        <Routes>
+          <Route path="/signin" element={<SignInPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/" element={<StartPage />} />
+          <Route path="/p/:pid" element={<PathwayPage />} />
+          <Route path="/p/:pid/step/:n" element={<PathwayPage />} />
+          <Route path="/p/:pid/step/:n/recall" element={<RecallPage />} />
+          <Route path="/pathways" element={<MyPathwaysPage />} />
+          <Route path="/review" element={<ReviewPage />} />
+          <Route path="/journal" element={<JournalPage />} />
+          <Route path="*" element={<NotHere />} />
+        </Routes>
+      </Suspense>
+    </Shell>
   )
 }

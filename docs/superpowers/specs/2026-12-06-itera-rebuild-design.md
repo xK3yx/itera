@@ -140,7 +140,7 @@ Every step has 3 to 6 key points: from the catalogue (anchored) or from the outl
 
 **Journal.** All entries across pathways, newest first, grouped by month. Each entry shows the date, pathway, step, the learner's words, and the self-check mark. Filter by pathway. This is the "picture what you learned and when" view.
 
-**Step state.** A step is *not started*, *current*, *recalled* (has ≥ 1 entry), or *learned*. Ticking a problem set is a separate checklist and never counts as recall.
+**Step state.** A step is *not started*, *current*, *recalled* (has ≥ 1 entry marked Got it or Partly; a step with only Missed entries is not recalled and can still be current), or *learned*. The same rule gives "N of M recalled" and the counts on My pathways. Ticking a problem set is a separate checklist and never counts as recall.
 
 ### 5.5 The guide (optional chatbot)
 
@@ -182,6 +182,8 @@ A `scripts/bench.py` measures the API targets.
 ### 5.8 Frontend: direction B, the index-card review box
 
 **Mode:** Operate (app UI). The world lends type, palette, density and one signature move. Navigation and controls stay standard. Tokens are in `docs/design/itera-mockups/README.md`: blue rail `#1d3a8a`, ink `#1b2230`, steel ground `#e9edf2`, white cards with a `#d6303a` top rule, ruled lines `#b8cbe8`, Karla + Courier Prime.
+
+**Dark theme (owner's decision, 2026-12-22):** the app has light and dark themes and follows the device until the learner picks one. Dark tokens and the board `CardsDark.dc.html` are in the same folder. Print is always light.
 
 **Signature:** the review box. Cards move right on recall. The card flip in the recall flow is the one big motion (a single 3D flip of about 400 ms, replaced by a crossfade under `prefers-reduced-motion`).
 
