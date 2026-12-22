@@ -1,0 +1,103 @@
+import { screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
+import { read, write } from '../lib/storage'
+import useAuthStore from '../store/authStore'
+import { fakeApi, json } from './fakeApi'
+import { renderApp } from './render'
+
+const created = json({ id: 'abc', status: 'building' }, 201)
+const pathway = json({ id: 'abc', status: 'building', skill: 'python', title: 'Python', steps: [], books: [] })
+
+beforeEach(() => useAuthStore.setState({ user: null, token: null }))
+
+const field = () => screen.getByRole('textbox', { name: 'What do you want to learn?' })
+const build = () => screen.getByRole('button', { name: 'Build my pathway' })
+const server = (routes) => fakeApi({ 'GET /api/pathways/abc': pathway, ...routes })
+
+describe('start', () => {
+  it('posts only what was filled in, remembers the pathway and opens it', async () => {
+    const api = server({ 'POST /api/pathways/': created })
+    const { user, location } = renderApp('/')
+    await user.click(screen.getByRole('button', { name: 'Python' }))
+    expect(field()).toHaveValue('Python')
+    await user.click(build())
+    await waitFor(() => expect(location.pathname).toBe('/p/abc'))
+    expect(api.of('POST', '/api/pathways/')[0].body).toEqual({ text: 'Python' })
+    expect(read('itera-pathways', [])).toEqual([{ id: 'abc', title: 'Python', created_at: expect.any(String) }])
+  })
+
+  it('posts the details when they are given, and keeps only the newest 50 ids', async () => {
+    write('itera-pathways', Array.from({ length: 50 }, (_, n) => ({ id: `old${n}`, title: 't' })))
+    const api = server({ 'POST /api/pathways/': created })
+    const { user, location } = renderApp('/')
+    await user.type(field(), '  Bookkeeping ')
+    await user.click(screen.getByText('Add details'))
+    await user.type(screen.getByLabelText('What you already know'), 'Spreadsheets')
+    await user.type(screen.getByLabelText('Hours a week'), '5')
+    await user.type(screen.getByLabelText('Weeks'), '26')
+    await user.type(screen.getByLabelText('Goal'), 'A first job')
+    await user.click(build())
+    await waitFor(() => expect(location.pathname).toBe('/p/abc'))
+    expect(api.of('POST', '/api/pathways/')[0].body).toEqual({
+      text: 'Bookkeeping', background: 'Spreadsheets', hours_per_week: 5, weeks: 26, goal: 'A first job',
+    })
+    const stored = read('itera-pathways', [])
+    expect(stored).toHaveLength(50)
+    expect(stored[0].id).toBe('abc')
+  })
+
+  it("doesn't keep the id on the device when signed in", async () => {
+    useAuthStore.setState({ token: 't', user: { username: 'amina' } })
+    server({ 'POST /api/pathways/': created, 'GET /api/pathways/': json([]) })
+    const { user, location } = renderApp('/')
+    await user.type(field(), 'Python')
+    await user.click(build())
+    await waitFor(() => expect(location.pathname).toBe('/p/abc'))
+    expect(read('itera-pathways', [])).toEqual([])
+  })
+
+  it("shows the API's message and keeps everything typed when there is no model", async () => {
+    const message = 'AI pathways need GROQ_API_KEY or a local Ollama.'
+    server({ 'POST /api/pathways/': json({ detail: message }, 503) })
+    const { user, location } = renderApp('/')
+    await user.type(field(), 'Knitting')
+    await user.click(screen.getByText('Add details'))
+    await user.type(screen.getByLabelText('Goal'), 'A jumper')
+    await user.click(build())
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(field()).toHaveValue('Knitting')
+    expect(screen.getByLabelText('Goal')).toHaveValue('A jumper')
+    expect(location.pathname).toBe('/')
+    expect(build()).toBeEnabled()
+  })
+
+  it('stops one character before asking', async () => {
+    const api = server({})
+    const { user } = renderApp('/')
+    await user.type(field(), ' C ')
+    await user.click(build())
+    expect(field()).toHaveAccessibleDescription('Type at least 2 characters.')
+    expect(field()).toHaveFocus()
+    expect(api.calls).toHaveLength(0)
+  })
+
+  it('offers to carry on with the latest pathway on this device', () => {
+    write('itera-pathways', [{ id: 'new', title: 'Watercolour painting' }, { id: 'old', title: 'Python' }])
+    server({})
+    renderApp('/')
+    expect(screen.getByRole('link', { name: 'Watercolour painting' })).toHaveAttribute('href', '/p/new')
+    expect(screen.queryByRole('link', { name: 'Python' })).not.toBeInTheDocument()
+  })
+
+  it('offers to carry on with the latest pathway of the account', async () => {
+    useAuthStore.setState({ token: 't', user: { username: 'amina' } })
+    server({
+      'GET /api/pathways/': json([
+        { id: 'bad', title: 'Broken', status: 'failed' },
+        { id: 'mine', title: 'Music theory', status: 'ready' },
+      ]),
+    })
+    renderApp('/')
+    expect(await screen.findByRole('link', { name: 'Music theory' })).toHaveAttribute('href', '/p/mine')
+  })
+})

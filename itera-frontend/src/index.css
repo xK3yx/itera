@@ -137,3 +137,11 @@
     outline-color: var(--on-rail);
   }
 }
+
+/* The ruled body of a step or recall card; nowhere else. Text sits on the lines. */
+@utility ruled {
+  padding-top: 6px;
+  line-height: 34px;
+  background-image: repeating-linear-gradient(var(--surface) 0 33px, var(--rule) 33px 34px);
+  background-position-y: 6px;
+}

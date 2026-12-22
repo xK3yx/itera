@@ -4,6 +4,8 @@ import { useEffect } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import SignInPage from './features/auth/SignInPage'
 import SignUpPage from './features/auth/SignUpPage'
+import PathwayPage from './features/pathway/PathwayPage'
+import StartPage from './features/start/StartPage'
 import useAuthStore from './store/authStore'
 import Shell from './ui/Shell'
 
@@ -36,6 +38,8 @@ export default function App() {
       <Routes>
         <Route path="/signin" element={<SignInPage />} />
         <Route path="/signup" element={<SignUpPage />} />
+        <Route path="/" element={<StartPage />} />
+        <Route path="/p/:pid/*" element={<PathwayPage />} />
         <Route path="/pathways" element={<NotBuiltYet title="Pathways" />} />
         <Route path="/review" element={<NotBuiltYet title="Review box" />} />
         <Route path="/journal" element={<NotBuiltYet title="Journal" />} />
