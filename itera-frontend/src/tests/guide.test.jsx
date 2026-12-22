@@ -256,4 +256,53 @@ describe('rich text', () => {
     expect(out.querySelector('a')).toHaveAttribute('href', GOOD)
     expect(out.textContent.replace(' (opens in a new tab)', '')).toBe(`Read (${GOOD}).`)
   })
+
+  describe('a table that comes anyway', () => {
+    const table = [
+      '| Notation | Example | Grows |',
+      '|---|:---:|---|',
+      '| `O(1)` | ```python\\ndef first(xs):\\n    return xs[0]\\n``` | **not at all** |',
+      '| O(n) | `for x in xs:\\n    print("a\\nb")` | with n<br>one by one |',
+    ].join('\n')
+
+    it('is a block for each row, one "header: value" per line, with no pipes', () => {
+      const out = show(`Compare:\n\n${table}\n\nThat is all.`, [])
+      const rows = [...out.querySelectorAll('[data-row]')]
+      expect(rows).toHaveLength(2)
+      expect(rows[0].children[0]).toHaveTextContent('Notation: O(1)')
+      expect(rows[0].children[0].querySelector('code')).toHaveTextContent('O(1)')
+      expect(rows[0].children[2].textContent).toBe('Grows: not at all')
+      expect(rows[0].querySelector('strong')).toHaveTextContent('not at all')
+      expect(out.textContent).not.toMatch(/\||```|<br>/)
+      expect(out).toHaveTextContent('That is all.')
+    })
+
+    it('shows code as code, with \\n as real line breaks outside quotes', () => {
+      const [first, second] = show(table, []).querySelectorAll('[data-row]')
+      expect(first.querySelector('pre').textContent).toBe('def first(xs):\n    return xs[0]')
+      expect(second.querySelector('pre').textContent).toBe('for x in xs:\n    print("a\\nb")')
+      expect(second.lastElementChild.textContent).toBe('Grows: with n\none by one')
+    })
+
+    it('keeps a pipe that is inside code or escaped, and reads a table without edge pipes', () => {
+      const out = show('Op | Meaning\n--- | ---\n`a || b` | either \\| both', [])
+      expect(out.querySelector('[data-row] code')).toHaveTextContent('a || b')
+      expect(out).toHaveTextContent('Meaning: either | both')
+    })
+
+    it('shows no pipes while only the header has arrived', () => {
+      const out = show('| Notation | Example |\n|--', null)
+      expect(out.textContent).not.toContain('|')
+    })
+  })
+
+  it.each([
+    ['bare', `See <${GOOD}>.`],
+    ['as a link address', `See [the lesson](<${GOOD}>).`],
+  ])('leaves the angle brackets off an address written %s', (_, text) => {
+    const out = show(text, [{ url: GOOD, verified: true }])
+    expect(out.querySelector('a')).toHaveAttribute('href', GOOD)
+    expect(out.textContent).not.toMatch(/[<>]/)
+  })
+
 })

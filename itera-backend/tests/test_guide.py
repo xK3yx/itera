@@ -513,3 +513,10 @@ def test_a_hands_on_task_has_no_link_to_give_the_guide(open_step):
     pathway = SimpleNamespace(request={"text": "sourdough"}, title="Sourdough", steps=[step])
     states = {"s1": {"state": "current", "last_mark": None}}
     assert "Problem sets: Shape two loaves" in context.build(pathway, states, [], False, open_step)
+
+
+def test_the_guide_is_asked_for_lists_and_code_blocks_not_tables():
+    from app.routers.guide import SYSTEM
+    prompt = SYSTEM.lower()
+    assert "short paragraphs, lists and fenced code blocks" in prompt
+    assert "never tables" in prompt and "under 200 words" in prompt
