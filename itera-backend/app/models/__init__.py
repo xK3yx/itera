@@ -8,10 +8,10 @@ from app.models.pathway import Pathway, PathwayBook, PathwayStep
 from app.models.link_check import LinkCheck
 from app.models.book_cache import BookCache
 from app.models.progress import RecallEntry, ReviewCard, StepCheck
-from app.models.usage import UsageCount
+from app.models.usage import SignInAttempt, UsageCount
 
 __all__ = [
     "User", "Session", "Message", "LLMCallLog", "ResourceCache", "CatalogueMeta", "Course", "CourseUnit",
     "Pathway", "PathwayBook", "PathwayStep", "LinkCheck", "BookCache",
-    "RecallEntry", "ReviewCard", "StepCheck", "UsageCount",
+    "RecallEntry", "ReviewCard", "StepCheck", "UsageCount", "SignInAttempt",
 ]

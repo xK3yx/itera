@@ -1,13 +1,14 @@
 """Parallel requests must not pass a limit. Needs a real Postgres: see test_progress_concurrency."""
 import asyncio
 import os
+from datetime import timedelta
 
 import pytest
 import pytest_asyncio
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app import usage
+from app import sign_in_limit, usage
 from app.config import get_settings
 from app.database import Base
 
@@ -56,3 +57,12 @@ async def test_signed_in_and_signed_out_at_once_cannot_pass_it_either(engine):
     assert signed_out <= 3 and signed_in <= 3
     async with AsyncSession(engine) as db:
         assert await usage.take(db, "guide", 3, "u:1", "a:x") is None
+
+
+async def test_parallel_sign_ins_cannot_pass_the_limit(engine):
+    async def attempt():
+        async with AsyncSession(engine) as db:
+            return await sign_in_limit.reserve(db, "e:x", 3, timedelta(minutes=15))
+
+    waits = await asyncio.gather(*(attempt() for _ in range(12)))
+    assert sum(wait is None for wait in waits) == 3

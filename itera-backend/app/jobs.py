@@ -12,7 +12,7 @@ from app.models.catalogue import Course
 from app.models.link_check import LinkCheck
 from app.models.pathway import Pathway, PathwayBook, PathwayStep
 from app.models.progress import StepCheck
-from app.models.usage import UsageCount
+from app.models.usage import SignInAttempt, UsageCount
 from app.pathways import service
 from app.pathways.anchored import FALLBACK_NOTE
 from app.pathways.books import CACHE_FOR, find_books, reading_cache_key
@@ -144,10 +144,11 @@ async def expire_anonymous(db: AsyncSession, now: datetime) -> int:
 
 
 async def prune_usage(db: AsyncSession, now: datetime) -> int:
-    """Counts are kept for two days."""
+    """Counts and failed sign-ins are kept for two days."""
     done = await db.execute(delete(UsageCount).where(UsageCount.day < now.date() - DAY))
+    tried = await db.execute(delete(SignInAttempt).where(SignInAttempt.window_start < now - 2 * DAY))
     await db.commit()
-    return done.rowcount
+    return done.rowcount + tried.rowcount
 
 
 async def warm_books(db: AsyncSession, client: httpx.AsyncClient) -> int:
