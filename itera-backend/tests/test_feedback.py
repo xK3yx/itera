@@ -71,6 +71,18 @@ async def test_feedback_is_graded_and_returned(client, db_session, llm):
         assert part in prompt
 
 
+@pytest.mark.parametrize("covered, shown", [
+    ([0, 1, 2, 3], "You explained a clearly."),
+    ([0, 1], "Revisit c."),
+], ids=["every point", "some points"])
+async def test_the_advice_is_praise_only_when_every_point_is_covered(client, db_session, llm, covered, shown):
+    alice, _, _, entry_id = await entry(client, db_session)
+    llm.say({"covered": covered, "missed": [], "praise": " You explained a clearly. ", "advice": "Revisit c."})
+    assert (await ask(client, entry_id, alice)).json()["feedback"]["advice"] == shown
+    prompt = llm.calls[0]["messages"][0]["content"]
+    assert '"praise"' in prompt and "explained well" in prompt
+
+
 async def test_a_second_request_returns_the_saved_feedback(client, db_session, llm):
     alice, _, _, entry_id = await entry(client, db_session)
     llm.say({"covered": [0], "missed": [1, 2, 3], "advice": "More."})
