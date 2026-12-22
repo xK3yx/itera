@@ -1,16 +1,26 @@
+import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.middleware.auth_middleware import get_optional_user
+from app.models.pathway import PathwayStep
+from app.models.progress import RecallEntry
 from app.models.user import User
+from app.pathways import service as pathways
 from app.progress import service
+from app.progress.feedback import grade
 from app.schemas.progress import RecallRequest
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/progress", tags=["Progress"])
+
+NO_MODEL = "AI feedback needs a Groq key or a local Ollama. Your self-check is saved."
+FAILED = "AI feedback didn't work this time. Your self-check is saved; try again."
 
 
 async def signed_in(user: User | None = Depends(get_optional_user)) -> User:
@@ -51,3 +61,26 @@ async def recall(
 @router.get("/pathways/{pid}")
 async def read(pid: str, user: User = Depends(signed_in), db: AsyncSession = Depends(get_db)):
     return await service.pathway_progress(db, await service.owned_pathway(db, pid, user), user)
+
+
+@router.post("/entries/{entry_id}/feedback")
+async def feedback(entry_id: UUID, user: User = Depends(signed_in), db: AsyncSession = Depends(get_db)):
+    entry = await db.scalar(select(RecallEntry).where(RecallEntry.id == entry_id, RecallEntry.user_id == user.id))
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    if entry.feedback:
+        return {"feedback": entry.feedback}
+    if not await pathways.llm_available():
+        raise HTTPException(status_code=503, detail=NO_MODEL)
+    step = await db.scalar(select(PathwayStep).where(PathwayStep.id == entry.step_id))
+    if not step.key_points:
+        raise HTTPException(status_code=409, detail="This step has no key points to compare with")
+    await db.commit()  # hand the connection back while the model works
+    try:
+        entry.feedback = await grade(step.key_points, entry.text, entry.built, db=db)
+    except Exception:  # noqa: BLE001 - whatever went wrong, the learner must be told
+        logger.exception("[Feedback] entry %s failed", entry_id)
+        await db.commit()  # keep the call log
+        raise HTTPException(status_code=502, detail=FAILED) from None
+    await db.commit()
+    return {"feedback": entry.feedback}
