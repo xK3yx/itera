@@ -348,7 +348,7 @@ async def test_the_prompt_asks_for_titles_not_links(llm):
 
 
 async def test_a_youtube_error_still_builds_the_step(db_session, monkeypatch):
-    async def quota(*args):
+    async def quota(*args, **kwargs):
         raise RuntimeError("YouTube search returned 403")
 
     monkeypatch.setattr(generated, "find_youtube", quota)
@@ -361,8 +361,9 @@ async def test_a_youtube_error_still_builds_the_step(db_session, monkeypatch):
 async def test_one_video_is_added_and_cached(db_session, monkeypatch):
     searches = []
 
-    async def find(client, key, query, language):
+    async def find(client, key, query, language, limit):
         searches.append(query)
+        assert limit == 5
         return [{"title": "Washes course", "url": "https://www.youtube.com/watch?v=abc", "channel": "Art"},
                 {"title": "Second", "url": "https://www.youtube.com/watch?v=def", "channel": "Art"}]
 
@@ -371,7 +372,8 @@ async def test_one_video_is_added_and_cached(db_session, monkeypatch):
         for _ in range(2):
             draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
                                     platforms=PLATFORMS)
-    assert [r["kind"] for r in draft.resources] == ["video"]
+    assert [v["title"] for v in draft.videos] == ["Washes course", "Second"]
+    assert draft.resources == []  # which one the step shows depends on the steps before it
     assert len(searches) == 1 and "watercolour" in searches[0]
 
 
@@ -446,7 +448,7 @@ async def test_the_language_rule_is_there_when_one_is_named(llm):
 
 
 async def test_a_slow_video_lookup_does_not_hold_the_step(db_session, monkeypatch):
-    async def slow(*args):
+    async def slow(*args, **kwargs):
         await asyncio.sleep(5)
 
     monkeypatch.setattr(generated, "find_youtube", slow)
@@ -481,3 +483,27 @@ async def test_the_contact_can_be_set_in_env(tmp_path, monkeypatch):
     env.write_text("WIKIPEDIA_CONTACT=\n")
     assert load_settings(env, tmp_path).wikipedia_contact == "https://github.com/xK3yx/itera"
     assert "WIKIPEDIA_CONTACT" in (Path(__file__).parents[2] / ".env.example").read_text(encoding="utf-8")
+
+
+def _videos(*ids):
+    async def find(client, key, query, language, limit):
+        return [{"title": i, "url": f"https://www.youtube.com/watch?v={i}", "channel": i} for i in ids]
+
+    return find
+
+
+def _shown(draft):
+    return [[r["title"] for r in s.resources if r["kind"] == "video"] for s in draft.steps]
+
+
+@pytest.mark.parametrize("found, dead, expected", [
+    (("a", "b", "c"), (), [["a"], ["b"], ["c"], ["a"], ["a"], ["a"]]),
+    (("a", "b"), ("a",), [["b"]] * 6),
+    ((), (), [[]] * 6),
+])
+async def test_each_step_gets_the_best_video_not_yet_used(db_session, llm, monkeypatch, found, dead, expected):
+    llm(_outline())
+    monkeypatch.setattr(generated, "find_youtube", _videos(*found))
+    dead = [f"https://www.youtube.com/watch?v={i}" for i in dead]
+    draft, _ = await _build(db_session, {"text": "watercolour"}, dead=dead, yt_key="key")
+    assert _shown(draft) == expected

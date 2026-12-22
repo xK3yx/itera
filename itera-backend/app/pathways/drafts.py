@@ -14,6 +14,7 @@ class StepDraft:
     resources: list[dict] = field(default_factory=list)
     problem_sets: list[dict] = field(default_factory=list)
     book: dict | None = None
+    videos: list[dict] = field(default_factory=list)  # live candidates, best first; not saved
 
 
 @dataclass

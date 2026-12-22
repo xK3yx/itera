@@ -95,7 +95,9 @@ def book_payload(book) -> dict:
 
 
 def _step_row(pid: str, position: int, draft: StepDraft) -> PathwayStep:
-    return PathwayStep(pathway_id=pid, position=position, **asdict(draft))
+    fields = asdict(draft)
+    del fields["videos"]
+    return PathwayStep(pathway_id=pid, position=position, **fields)
 
 
 def _book_rows(pid: str, books: list[dict]) -> list[PathwayBook]:

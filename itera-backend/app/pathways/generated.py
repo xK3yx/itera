@@ -29,6 +29,7 @@ MIN_STEPS, MAX_STEPS = 6, 12
 ATTEMPTS = 2
 FILL_AT_ONCE = 3
 VIDEO_TIMEOUT_S = 5.0  # a video is optional; the first step must appear within 10 s
+VIDEOS_KEPT = 5  # per search, so later steps have one that no earlier step used
 
 # languages_in() needs "C programming"; these are the other ways a step title teaches C.
 _BARE_C = re.compile(
@@ -184,7 +185,8 @@ async def _video(title: str, skill: str, client, db, yt_key: str, lock) -> list[
     if cached is not None:
         return cached
     try:
-        found = await asyncio.wait_for(find_youtube(client, yt_key, query, language), VIDEO_TIMEOUT_S)
+        found = await asyncio.wait_for(
+            find_youtube(client, yt_key, query, language, limit=VIDEOS_KEPT), VIDEO_TIMEOUT_S)
     except Exception as e:  # noqa: BLE001 - quota or network; the message can hold the API key
         logger.warning("[Generated] YouTube lookup failed for '%s': %s", query, type(e).__name__)
         return []
@@ -229,15 +231,23 @@ async def fill_step(
         await db.commit()
 
     resources = [r for r in resources if alive[r["url"]]]
-    video = next((v for v in videos if alive[v["url"]]), None)
-    if video:
-        resources.append({"kind": "video", "title": video["title"], "url": video["url"],
-                          "source": video.get("channel") or "YouTube"})
     resources += [p for p in practice if alive[p["url"]]]
     return StepDraft(
         title=step["title"], goal=step["goal"], hours=step["hours"], key_points=list(step["key_points"]),
         resources=resources, problem_sets=[s for s in problem_sets if alive[s["url"]]],
+        videos=[{"kind": "video", "title": v["title"], "url": v["url"], "source": v.get("channel") or "YouTube"}
+                for v in videos if alive[v["url"]]],
     )
+
+
+def _add_video(draft: StepDraft, used: set[str]) -> None:
+    """The best one no earlier step shows; the best one again rather than none."""
+    if not draft.videos:
+        return
+    video = next((v for v in draft.videos if v["url"] not in used), draft.videos[0])
+    used.add(video["url"])
+    at = next((n for n, r in enumerate(draft.resources) if r["kind"] == "practice"), len(draft.resources))
+    draft.resources.insert(at, video)
 
 
 async def build_generated(
@@ -267,12 +277,13 @@ async def build_generated(
                                    lock=lock, platforms=platforms)
 
     tasks = [asyncio.create_task(fill(step)) for step in plan["steps"]]
-    steps, seen = [], set()
+    steps, seen, watched = [], set(), set()
     try:
         for position, task in enumerate(tasks, 1):
             draft = await task
             draft.resources = [r for r in draft.resources if r["url"] not in seen and not seen.add(r["url"])]
             draft.problem_sets = [s for s in draft.problem_sets if s["url"] not in seen and not seen.add(s["url"])]
+            _add_video(draft, watched)
             steps.append(draft)
             async with lock:
                 await on_step(position, draft)
