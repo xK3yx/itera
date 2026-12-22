@@ -41,6 +41,7 @@ describe('a review session', () => {
     const { user } = renderApp('/review')
     await question(1)
     expect(screen.getByText('Card 1 of 3 · Topic 1 · CS50P')).toBeInTheDocument()
+    expect(screen.getByText('Write what you remember without looking. The key points are on the back.')).toBeInTheDocument()
     expect(api.of('GET', '/api/progress/review/due').some((c) => c.query.get('limit') === '20' && c.query.get('by'))).toBe(true)
 
     await user.click(button('Skip this card'))

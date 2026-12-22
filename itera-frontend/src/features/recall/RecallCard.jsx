@@ -118,159 +118,166 @@ export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel
   const ended = save.error?.status === 401
 
   return (
-    <div className="flip-scene">
-      <div className="flip-lift" data-turn={turned ? side : undefined}>
-        <div className="flip" data-side={side}>
-          <article className={`flip-face flip-front ${FACE}`} inert={side === 'back'}>
-            <header className={HEADER}>
-              <h2 id={`${id}-question`} ref={frontTitle} tabIndex={-1} className={TITLE}>
-                Explain <em>{step.title}</em> in your own words.
-              </h2>
-            </header>
-            <form onSubmit={flip} className="flex flex-1 flex-col">
-              <div className={BODY}>
+    <>
+      {/* Hidden, not removed, so the card doesn't jump while it turns. */}
+      <p className={`mb-3 ${turned ? 'invisible' : ''}`}>Write what you remember without looking. The key points are on the back.</p>
+      <div className="flip-scene">
+        <div className="flip-lift" data-turn={turned ? side : undefined}>
+          <div className="flip" data-side={side}>
+            <article className={`flip-face flip-front ${FACE}`} inert={side === 'back'}>
+              <header className={HEADER}>
+                <h2 id={`${id}-question`} ref={frontTitle} tabIndex={-1} className={TITLE}>
+                  Explain <em>{step.title}</em> in your own words.
+                </h2>
+              </header>
+              <form onSubmit={flip} className="flex flex-1 flex-col">
                 <textarea
                   aria-labelledby={`${id}-question`}
                   aria-describedby={empty ? `${id}-empty` : undefined}
                   aria-invalid={empty || undefined}
-                  className="lined-field min-h-[172px]"
+                  className="lined-field min-h-[176px] px-4 wide:px-7"
+                  placeholder="Write here"
                   rows={5}
                   maxLength={TEXT_MAX}
                   value={draft.text}
                   onChange={type('text')}
                 />
-                {draft.text.length >= COUNT_FROM && (
-                  <p className="font-mono text-[0.8125rem] text-muted">
-                    {draft.text.length} of {TEXT_MAX} characters
-                  </p>
-                )}
-                {empty && (
-                  <p id={`${id}-empty`} role="alert" className="font-bold text-red-ink">
-                    Write a few words first, then flip the card.
-                  </p>
-                )}
-                <label htmlFor={`${id}-built`} className="mt-[34px] block font-bold">
-                  What did you build or solve? <span className="font-normal text-muted">(optional)</span>
-                </label>
-                {help && (
-                  <p id={`${id}-help`} className="text-muted">
-                    {help}
-                  </p>
-                )}
+                {/* A plain strip between the two writing areas. */}
+                <div className="px-4 pt-4 pb-2 wide:px-7">
+                  {draft.text.length >= COUNT_FROM && (
+                    <p className="mb-2 font-mono text-[0.8125rem] text-muted">
+                      {draft.text.length} of {TEXT_MAX} characters
+                    </p>
+                  )}
+                  {empty && (
+                    <p id={`${id}-empty`} role="alert" className="mb-2 font-bold text-red-ink">
+                      Write a few words first, then flip the card.
+                    </p>
+                  )}
+                  <label htmlFor={`${id}-built`} className="block font-bold">
+                    What did you build or solve? <span className="font-normal text-muted">(optional)</span>
+                  </label>
+                  {help && (
+                    <p id={`${id}-help`} className="text-muted">
+                      {help}
+                    </p>
+                  )}
+                </div>
                 <textarea
                   id={`${id}-built`}
                   aria-describedby={help ? `${id}-help` : undefined}
-                  className="lined-field min-h-[70px]"
+                  className="lined-field -mb-px min-h-[74px] grow px-4 wide:px-7"
+                  placeholder="Write here"
                   rows={2}
                   maxLength={BUILT_MAX}
                   value={draft.built}
                   onChange={type('built')}
                 />
-              </div>
-              <div className={FOOTER}>
-                <Button type="submit" variant="recall" className="w-full wide:w-auto">
-                  Flip the card
-                </Button>
-              </div>
-            </form>
-          </article>
+                <div className={FOOTER}>
+                  <Button type="submit" variant="recall" className="w-full wide:w-auto">
+                    Flip the card
+                  </Button>
+                </div>
+              </form>
+            </article>
 
-          {/* Always there, so it can fade in; blank until the first flip. */}
-          <article className={`flip-face flip-back ${FACE}`} inert={side === 'front'}>
-            {turned && (
-              <>
-                  <header className={HEADER}>
-                    <h2 ref={backTitle} tabIndex={-1} className={TITLE}>
-                      Your words and the key points
-                    </h2>
-                  </header>
-                  <div className={`${BODY} grid content-start gap-x-8 wide:grid-cols-2`}>
-                    <section aria-labelledby={`${id}-wrote`} className="min-w-0 whitespace-pre-wrap">
-                      <h3 id={`${id}-wrote`} className="font-bold leading-[34px]">
-                        You wrote
-                      </h3>
-                      <p>{draft.text.trim() || saved?.entry.text}</p>
-                      {draft.built.trim() && (
+            {/* Always there, so it can fade in; blank until the first flip. */}
+            <article className={`flip-face flip-back ${FACE}`} inert={side === 'front'}>
+              {turned && (
+                <>
+                    <header className={HEADER}>
+                      <h2 ref={backTitle} tabIndex={-1} className={TITLE}>
+                        Your words and the key points
+                      </h2>
+                    </header>
+                    <div className={`${BODY} grid content-start gap-x-8 wide:grid-cols-2`}>
+                      <section aria-labelledby={`${id}-wrote`} className="min-w-0 whitespace-pre-wrap">
+                        <h3 id={`${id}-wrote`} className="font-bold leading-[34px]">
+                          You wrote
+                        </h3>
+                        <p>{draft.text.trim() || saved?.entry.text}</p>
+                        {draft.built.trim() && (
+                          <>
+                            <h3 className="font-bold leading-[34px]">What you built</h3>
+                            <p>{draft.built.trim()}</p>
+                          </>
+                        )}
+                      </section>
+                      <KeyPoints points={step.key_points} feedback={feedback.data?.feedback} />
+                    </div>
+
+                    <div className={FOOTER}>
+                      {saved ? (
                         <>
-                          <h3 className="font-bold leading-[34px]">What you built</h3>
-                          <p>{draft.built.trim()}</p>
+                          <div ref={savedNote} tabIndex={-1} role="status" className="focus:outline-none">
+                            <p className="font-bold">Saved to your journal</p>
+                            <p className="text-sm">{movement(mark, saved.card)}</p>
+                          </div>
+                          {feedback.error && (
+                            <Notice tone="error" className="mt-3">
+                              {feedback.error.message}
+                            </Notice>
+                          )}
+                          <div className="mt-3 flex flex-wrap gap-3">
+                            {available.data?.available && step.key_points.length > 0 && !feedback.data && (
+                              <Button variant="outline" onClick={() => feedback.mutate()} disabled={feedback.isPending}>
+                                {feedback.isPending ? 'Reading your words…' : 'Get feedback'}
+                              </Button>
+                            )}
+                            <Button onClick={onNext}>{nextLabel}</Button>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <fieldset>
+                            <legend className="mb-2 font-bold">How did it go?</legend>
+                            <div className="grid gap-2 wide:grid-cols-3">
+                              {MARKS.map(([value, label, hint]) => (
+                                <button
+                                  key={value}
+                                  type="button"
+                                  aria-pressed={mark === value}
+                                  disabled={save.isPending || ended}
+                                  onClick={() => choose(value)}
+                                  className="min-h-11 border border-field bg-surface px-3 py-2 text-left transition-colors hover:bg-tab aria-pressed:border-ink aria-pressed:bg-tab disabled:opacity-60"
+                                >
+                                  <span className="block font-bold">{label}</span>
+                                  <span className="block text-[0.8125rem] text-muted">{hint}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </fieldset>
+                          {ended && (
+                            <Notice tone="error" className="mt-3">
+                              Your sign-in ended. Sign in and your words will be here.{' '}
+                              <Link to={`/signin?next=${encodeURIComponent(pathname)}`}>Sign in</Link>
+                            </Notice>
+                          )}
+                          {save.error && !ended && (
+                            <Notice tone="error" className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                              <p>{save.error.message}</p>
+                              <Button variant="outline" onClick={() => choose(mark)}>
+                                Try again
+                              </Button>
+                            </Notice>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSide('front')}
+                            disabled={save.isPending}
+                            className="mt-2 min-h-11 text-sm underline underline-offset-2"
+                          >
+                            Back to my words
+                          </button>
                         </>
                       )}
-                    </section>
-                    <KeyPoints points={step.key_points} feedback={feedback.data?.feedback} />
-                  </div>
-
-                  <div className={FOOTER}>
-                    {saved ? (
-                      <>
-                        <div ref={savedNote} tabIndex={-1} role="status" className="focus:outline-none">
-                          <p className="font-bold">Saved to your journal</p>
-                          <p className="text-sm">{movement(mark, saved.card)}</p>
-                        </div>
-                        {feedback.error && (
-                          <Notice tone="error" className="mt-3">
-                            {feedback.error.message}
-                          </Notice>
-                        )}
-                        <div className="mt-3 flex flex-wrap gap-3">
-                          {available.data?.available && step.key_points.length > 0 && !feedback.data && (
-                            <Button variant="outline" onClick={() => feedback.mutate()} disabled={feedback.isPending}>
-                              {feedback.isPending ? 'Reading your words…' : 'Get feedback'}
-                            </Button>
-                          )}
-                          <Button onClick={onNext}>{nextLabel}</Button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <fieldset>
-                          <legend className="mb-2 font-bold">How did it go?</legend>
-                          <div className="grid gap-2 wide:grid-cols-3">
-                            {MARKS.map(([value, label, hint]) => (
-                              <button
-                                key={value}
-                                type="button"
-                                aria-pressed={mark === value}
-                                disabled={save.isPending || ended}
-                                onClick={() => choose(value)}
-                                className="min-h-11 border border-field bg-surface px-3 py-2 text-left transition-colors hover:bg-tab aria-pressed:border-ink aria-pressed:bg-tab disabled:opacity-60"
-                              >
-                                <span className="block font-bold">{label}</span>
-                                <span className="block text-[0.8125rem] text-muted">{hint}</span>
-                              </button>
-                            ))}
-                          </div>
-                        </fieldset>
-                        {ended && (
-                          <Notice tone="error" className="mt-3">
-                            Your sign-in ended. Sign in and your words will be here.{' '}
-                            <Link to={`/signin?next=${encodeURIComponent(pathname)}`}>Sign in</Link>
-                          </Notice>
-                        )}
-                        {save.error && !ended && (
-                          <Notice tone="error" className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                            <p>{save.error.message}</p>
-                            <Button variant="outline" onClick={() => choose(mark)}>
-                              Try again
-                            </Button>
-                          </Notice>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => setSide('front')}
-                          disabled={save.isPending}
-                          className="mt-2 min-h-11 text-sm underline underline-offset-2"
-                        >
-                          Back to my words
-                        </button>
-                      </>
-                    )}
-                  </div>
-              </>
-            )}
-          </article>
+                    </div>
+                </>
+              )}
+            </article>
+          </div>
         </div>
       </div>
-    </div>
+    </>
   )
 }

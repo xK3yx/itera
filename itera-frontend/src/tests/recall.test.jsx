@@ -58,6 +58,24 @@ describe('the front', () => {
     expect(screen.queryByRole('button', { name: /^Got it/ })).not.toBeInTheDocument()
   })
 
+  it('says above the card to write from memory', async () => {
+    serve()
+    open()
+    await words()
+    expect(screen.getByText('Write what you remember without looking. The key points are on the back.')).toBeInTheDocument()
+  })
+
+  it('gives ruled writing areas with a placeholder, and keeps the second question off the rules', async () => {
+    serve({}, pathway({ steps: [step(2, { title: 'Loops', problem_sets: [{ name: 'Count the till', task: true }] })] }))
+    open()
+    for (const field of [await words(), built()]) {
+      expect(field).toHaveAttribute('placeholder', 'Write here')
+      expect(field).toHaveClass('lined-field')
+    }
+    expect(screen.getByText(/What did you build or solve/).closest('.ruled')).toBeNull()
+    expect(screen.getByText('Count the till').closest('.ruled')).toBeNull()
+  })
+
   it("won't flip with nothing written, and says why", async () => {
     serve()
     const { user } = open()
@@ -112,6 +130,18 @@ describe('the back', () => {
     expect(heading.closest('[inert]')).not.toBeNull()
     expect(await words()).toHaveValue('You use for to go through a list')
   })
+})
+
+it('hides the writing instruction once the key points have been seen', async () => {
+  serve()
+  const { user } = open()
+  const line = () => screen.getByText('Write what you remember without looking. The key points are on the back.')
+  await user.type(await words(), 'loops')
+  expect(line()).not.toHaveClass('invisible')
+  await flip(user)
+  expect(line()).toHaveClass('invisible')
+  await user.click(screen.getByRole('button', { name: 'Back to my words' }))
+  expect(line()).toHaveClass('invisible')
 })
 
 // jsdom lays nothing out: a heading keeps the 1.2 line height, and pushes every line below it off the rules.

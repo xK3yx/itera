@@ -156,19 +156,24 @@
     0 6px 0 -2px var(--line);
 }
 
-/* A field on a ruled card: the learner writes on the lines, which scroll with the words. Its border sits
-   in the margin, so it takes whole rows. */
+/* A writing area on the recall card, edge to edge with no box: the learner writes on the card's own rows,
+   which scroll with the words. The rows match `ruled`. The focus ring sits inside the card. */
 @utility lined-field {
   display: block;
   width: 100%;
-  margin-block: -1px;
-  padding: 0 0.75rem;
-  border: 1px solid var(--field);
-  background: repeating-linear-gradient(transparent 0 33px, var(--rule) 33px 34px) local, var(--surface);
+  padding-top: 6px;
+  background:
+    linear-gradient(var(--surface), var(--surface)) local top / 100% 6px no-repeat,
+    repeating-linear-gradient(transparent 0 33px, var(--rule) 33px 34px) local 0 6px,
+    var(--surface);
   font-size: 1rem;
   line-height: 34px;
   resize: none;
   field-sizing: content;
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 /* The recall flip, the app's one motion: the card lifts off the desk, turns over and is set down.
