@@ -25,7 +25,8 @@ const BOXES = { 1: '1-day', 2: '3-day', 3: '1-week', 4: '1-month' }
 function movement(mark, card) {
   if (!card) return null
   if (card.learned_at) return 'Learned. It leaves the review box and stays in your journal.'
-  const went = mark === 'got' ? 'Moves to' : mark === 'partly' ? 'Stays in' : 'Back to'
+  // A card marked for the first time hasn't been in a box to stay in or go back to.
+  const went = mark === 'got' ? 'Moves to' : card.first ? 'Goes in' : mark === 'partly' ? 'Stays in' : 'Back to'
   return `${went} the ${BOXES[card.box]} box. Back ${onDay(card.due_at)}.`
 }
 

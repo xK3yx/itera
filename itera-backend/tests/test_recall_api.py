@@ -182,3 +182,10 @@ async def test_reading_a_pathway_includes_progress_for_its_owner_only(client, db
     for headers in (bob, {}):
         other = (await client.get(f"/api/pathways/{PID}", headers=headers)).json()
         assert other["progress"] is None
+
+
+async def test_the_card_says_whether_this_was_its_first_mark(client, db_session):
+    alice, _, ids = await seed(db_session, client)
+    first = await recall(client, ids[0], alice, mark="partly")
+    again = await recall(client, ids[0], alice, mark="missed")
+    assert (first.json()["card"]["first"], again.json()["card"]["first"]) == (True, False)

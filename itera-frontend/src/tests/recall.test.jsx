@@ -217,6 +217,9 @@ describe('the self-check', () => {
   it.each([
     ['Got it', { box: 3, due_at: DUE, learned_at: null }, /Moves to the 1-week box\. Back/],
     ['Partly', { box: 2, due_at: DUE, learned_at: null }, /Stays in the 3-day box\. Back/],
+    ['Partly', { box: 1, due_at: DUE, learned_at: null, first: true }, /Goes in the 1-day box\. Back/],
+    ['Missed', { box: 1, due_at: DUE, learned_at: null, first: true }, /Goes in the 1-day box\. Back/],
+    ['Got it', { box: 2, due_at: DUE, learned_at: null, first: true }, /Moves to the 3-day box\. Back/],
     ['Missed', { box: 1, due_at: DUE, learned_at: null }, /Back to the 1-day box\. Back/],
     ['Got it', { box: 4, due_at: null, learned_at: DUE }, /Learned\. It leaves the review box and stays in your journal\./],
   ])('says what %s did to the card', async (name, card, message) => {

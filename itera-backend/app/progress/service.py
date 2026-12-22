@@ -23,7 +23,9 @@ def entry_payload(entry: RecallEntry) -> dict:
 
 
 def card_payload(card: ReviewCard | None) -> dict | None:
-    return {name: getattr(card, name) for name in CARD_FIELDS} if card else None
+    if not card:
+        return None
+    return {name: getattr(card, name) for name in CARD_FIELDS} | {"first": card.first}
 
 
 async def owned_pathway(db: AsyncSession, pid: str, user: User) -> Pathway:
@@ -59,6 +61,7 @@ async def record_recall(
     card = None
     if pathway.review_enabled:
         card = await _locked_row(db, ReviewCard, user, pathway, step, box=1, last_mark=mark)
+        card.first = card.due_at is None and card.learned_at is None  # never scheduled before; not stored
         state = apply_mark(CardState(card.box, card.due_at, card.learned_at), mark, now)
         card.box, card.due_at, card.learned_at = state.box, state.due_at, state.learned_at
         card.last_mark, card.updated_at = mark, now
