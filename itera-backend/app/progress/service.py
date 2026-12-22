@@ -4,13 +4,14 @@ from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.pathway import Pathway, PathwayStep
 from app.models.progress import RecallEntry, ReviewCard, StepCheck
 from app.models.user import User
 from app.pathways.service import get_pathway
-from app.progress.leitner import CardState, apply_mark, first_recall, step_state
+from app.progress.leitner import CardState, apply_mark, step_state
 
 ENTRY_FIELDS = ("id", "pathway_id", "step_id", "step_position", "step_title", "text", "built", "mark", "feedback",
                 "created_at")
@@ -33,6 +34,18 @@ async def owned_pathway(db: AsyncSession, pid: str, user: User) -> Pathway:
     return pathway
 
 
+async def _locked_row(db: AsyncSession, model, user: User, pathway: Pathway, step: PathwayStep, **new):
+    """This user's row for the step, created with `new` if missing, locked until the commit.
+
+    Two requests at once would both see no row and both insert one, so the insert ignores the conflict
+    and everyone then reads the row that won.
+    """
+    insert = (sqlite if db.get_bind().dialect.name == "sqlite" else postgresql).insert
+    await db.execute(insert(model).values(user_id=user.id, step_id=step.id, pathway_id=pathway.id, **new)
+                     .on_conflict_do_nothing(index_elements=["user_id", "step_id"]))
+    return await db.get(model, (user.id, step.id), with_for_update=True, populate_existing=True)
+
+
 async def record_recall(
     db: AsyncSession, pathway: Pathway, step: PathwayStep, user: User, text: str, built: str | None, mark: str,
     now: datetime,
@@ -45,13 +58,8 @@ async def record_recall(
     db.add(entry)
     card = None
     if pathway.review_enabled:
-        card = await db.get(ReviewCard, (user.id, step.id))
-        if card is None:
-            state = first_recall(mark, now)
-            card = ReviewCard(user_id=user.id, step_id=step.id, pathway_id=pathway.id)
-            db.add(card)
-        else:
-            state = apply_mark(CardState(card.box, card.due_at, card.learned_at), mark, now)
+        card = await _locked_row(db, ReviewCard, user, pathway, step, box=1, last_mark=mark)
+        state = apply_mark(CardState(card.box, card.due_at, card.learned_at), mark, now)
         card.box, card.due_at, card.learned_at = state.box, state.due_at, state.learned_at
         card.last_mark, card.updated_at = mark, now
     await db.flush()
