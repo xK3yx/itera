@@ -35,9 +35,10 @@ def _self_checks(recent: list[RecallEntry]) -> str:
 def _material(step, full: bool) -> list[str]:
     """The step's own resources and problem sets, with their links only when `full`."""
     lines = []
-    for label, items in (("Resources", step.resources), ("Problem sets", step.problem_sets)):
+    # Resources are stored with a "title", problem sets with a "name" (as in the catalogue).
+    for label, key, items in (("Resources", "title", step.resources), ("Problem sets", "name", step.problem_sets)):
         if items:
-            names = (f"{i['title']} <{i['url']}>" if full else i["title"] for i in items)
+            names = (f"{i[key]} <{i['url']}>" if full else i[key] for i in items)
             lines.append(f"   {label}: {'; '.join(names)}")
     return lines
 

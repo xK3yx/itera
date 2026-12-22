@@ -120,7 +120,7 @@ async def seed(db, client):
                            key_points=["a", "b", "c"],
                            resources=[{"kind": "lecture", "title": f"{title} lecture", "url": page(title, "lecture"),
                                        "source": "CS50"}],
-                           problem_sets=[{"title": f"{title} set", "url": page(title, "set")}])
+                           problem_sets=[{"name": f"{title} set", "url": page(title, "set")}])
                for n, title in enumerate(["Functions", "Loops", "Files"])],
     ))
     await db.commit()
