@@ -20,6 +20,7 @@ from app.models.user import User
 from app.pathways import service as pathways
 from app.routers import guide
 from app.services import llm_tracker
+from app.services.llm_client import DailyLimitError
 from tests.conftest import register
 
 pytestmark = pytest.mark.asyncio
@@ -520,3 +521,11 @@ def test_the_guide_is_asked_for_lists_and_code_blocks_not_tables():
     prompt = SYSTEM.lower()
     assert "short paragraphs, lists and fenced code blocks" in prompt
     assert "never tables" in prompt and "under 200 words" in prompt
+
+
+async def test_a_used_up_day_is_said_in_the_guide(client, db_session, model):
+    alice, _ = await seed(db_session, client)
+    model.chunks = [DailyLimitError()]
+    got = await events(client, alice)
+    assert got == [{"type": "error", "message": str(DailyLimitError())}]
+    assert [m["role"] for m in await conversation(client, alice)] == ["user"]

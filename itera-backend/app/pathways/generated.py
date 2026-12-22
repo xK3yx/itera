@@ -19,6 +19,7 @@ from app.pathways.practice import committed_platforms, practice_for
 from app.pathways.upsert import upsert
 from app.pathways.verify import verify_many
 from app.pathways.wikipedia import readings
+from app.services.llm_client import DailyLimitError
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
 from app.services.resource_search import (RULES_VERSION, find_youtube, is_exam_cram, keywords, languages_in, short_query,
                                           topic_language)
@@ -197,6 +198,8 @@ async def outline(skill: str, request: dict, courses=()) -> dict:
         except ValidationError as e:
             complaints.append(f"it was not in the required shape ({e.errors()[0]['msg']}); "
                               f"give {MIN_STEPS} to {MAX_STEPS} steps with 3 to 6 key points each")
+        except DailyLimitError:
+            raise  # asking again would not help
         except Exception as e:  # noqa: BLE001 - bad JSON or a provider error
             logger.warning("[Outline] attempt %d failed: %s", attempt + 1, type(e).__name__)
             complaints.append("it was not valid JSON")

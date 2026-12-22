@@ -6,6 +6,7 @@ import pytest
 
 from app.pathways import service as pathway_service
 from app.services import llm_tracker
+from app.services.llm_client import DailyLimitError
 from tests.test_recall_api import progress, recall, seed
 
 pytestmark = pytest.mark.asyncio
@@ -153,3 +154,10 @@ def test_a_point_that_lists_several_items_needs_most_of_them():
     prompt = SYSTEM.lower()
     assert "lists several items" in prompt and "only if the learner shows most of them" in prompt
     assert "advice names the missing ones" in prompt
+
+
+async def test_a_used_up_day_is_said_instead_of_a_general_error(client, db_session, llm):
+    alice, _, _, entry_id = await entry(client, db_session)
+    llm.say(DailyLimitError())
+    res = await ask(client, entry_id, alice)
+    assert (res.status_code, res.json()["detail"]) == (429, str(DailyLimitError()))

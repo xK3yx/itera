@@ -86,6 +86,8 @@ Both keys are free and neither is required. Each has usage limits; when a limit 
 
 Keep your keys private. `.env` is never committed to Git. After changing it, run `docker compose up -d` again.
 
+**Two Groq models:** Itera asks `GROQ_MODEL` first. When that model reports its daily limit, it moves straight to `GROQ_FALLBACK_MODEL` (default `openai/gpt-oss-20b`) and tries the first again after 15 minutes. A per-minute limit is only waited out. When both have used up their day, the building page, the guide and the feedback say so; course pathways, recall and review still work.
+
 **Without a Groq key** (and without Ollama, below):
 
 - Pathways built on a catalogue course still work, with their problem sets and books.

@@ -20,6 +20,7 @@ from app.pathways.generated import OutlineError, build_generated
 from app.pathways.matcher import match_request, normalise_skill, split_background
 from app.pathways.stream import broadcaster
 from app.schemas.pathways import PathwayRequest
+from app.services.llm_client import DailyLimitError
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +132,7 @@ async def _build(pid: str) -> None:
             await _run(db, client, pid)
     except Exception as e:  # noqa: BLE001 - whatever went wrong, the learner must be told
         logger.exception("[Pathway] build %s failed", pid)
-        await _fail(pid, str(e) if isinstance(e, OutlineError) else FAILED_MESSAGE)
+        await _fail(pid, str(e) if isinstance(e, (OutlineError, DailyLimitError)) else FAILED_MESSAGE)
     finally:
         broadcaster.close(pid)
 

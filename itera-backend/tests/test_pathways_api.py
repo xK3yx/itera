@@ -21,6 +21,7 @@ from app.models.progress import RecallEntry, ReviewCard
 from app.models.user import User
 from app.pathways import books, generated, service
 from app.services import llm_tracker
+from app.services.llm_client import DailyLimitError
 from tests.conftest import register
 
 pytestmark = pytest.mark.asyncio
@@ -500,3 +501,19 @@ async def test_the_list_counts_cards_due_by_the_end_of_the_learners_day(env):
     assert await due() == 0
     assert await due(by=(now + timedelta(hours=1)).isoformat()) == 0
     assert await due(by=(now + timedelta(hours=3)).isoformat()) == 1
+
+
+async def test_a_used_up_day_is_what_the_building_page_says(env, monkeypatch):
+    asked = []
+
+    async def used_up(messages, **kwargs):
+        asked.append(kwargs["call_type"])
+        raise DailyLimitError()
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", used_up)
+    pid = await _built(env, "watercolour painting")
+    saved = await _get(env, pid)
+    assert (saved["status"], saved["error"]) == ("failed", str(DailyLimitError()))
+    assert asked == ["pathway_outline"]  # asking again would not help
+    anchored = await _built(env, "python")
+    assert (await _get(env, anchored))["status"] == "ready"

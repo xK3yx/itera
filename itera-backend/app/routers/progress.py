@@ -15,6 +15,7 @@ from app.pathways import service as pathways
 from app.progress import service
 from app.progress.feedback import grade
 from app.schemas.progress import CheckImport, Checks, RecallRequest, ReviewSwitch
+from app.services.llm_client import DailyLimitError
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/progress", tags=["Progress"])
@@ -141,9 +142,11 @@ async def feedback(entry_id: UUID, user: User = Depends(signed_in), db: AsyncSes
     await db.commit()  # hand the connection back while the model works
     try:
         entry.feedback = await grade(step.key_points, entry.text, entry.built, db=db)
-    except Exception:  # noqa: BLE001 - whatever went wrong, the learner must be told
+    except Exception as e:  # noqa: BLE001 - whatever went wrong, the learner must be told
         logger.exception("[Feedback] entry %s failed", entry_id)
         await db.commit()  # keep the call log
+        if isinstance(e, DailyLimitError):
+            raise HTTPException(status_code=429, detail=str(e)) from None
         raise HTTPException(status_code=502, detail=FAILED) from None
     await db.commit()
     return {"feedback": entry.feedback}

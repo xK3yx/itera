@@ -21,6 +21,7 @@ from app.progress import service as progress
 from app.routers.progress import signed_in
 from app.schemas.guide import GuideMessage
 from app.services import llm_tracker
+from app.services.llm_client import DailyLimitError
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/guide", tags=["Guide"])
@@ -88,10 +89,10 @@ async def _answer(chat_id: uuid.UUID, order: int, messages: list[dict]):
                 raw.append(chunk)
                 if shown := held.feed(chunk):
                     yield _event("token", text=shown)
-        except Exception:  # noqa: BLE001 - the stream has started, so say it in the stream
+        except Exception as e:  # noqa: BLE001 - the stream has started, so say it in the stream
             logger.exception("[Guide] chat %s: the model failed", chat_id)
             await db.commit()  # keep the call log
-            yield _event("error", message=FAILED)
+            yield _event("error", message=str(e) if isinstance(e, DailyLimitError) else FAILED)
             return
         if rest := held.flush():
             yield _event("token", text=rest)
