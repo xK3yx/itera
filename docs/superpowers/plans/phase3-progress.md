@@ -1,6 +1,6 @@
 # Phase 3 progress
 
-Branch `phase3/progress-guide` (from `rebuild` at `1f27052`). Updated 2026-12-22, end of session A.
+Branch `phase3/progress-guide` (from `rebuild` at `1f27052`). Updated 2026-12-22, end of session B.
 
 ## Done
 
@@ -10,18 +10,24 @@ Branch `phase3/progress-guide` (from `rebuild` at `1f27052`). Updated 2026-12-22
 | 2 Leitner rules | `e888836` | 369 + 1 skipped |
 | 3 Recall and step progress API | `48bd615` | 383 + 1 skipped |
 | 4 AI feedback | `40130c8` | 394 (with `TEST_POSTGRES_URL`) |
+| Fix: two first recalls at once | `a8c9ad4` | 395 |
+| Chore: Postgres service in CI | `d72f452` | 395 |
+| 5 Journal | `657f0f5` | 403 |
+| 6 Review box API | `5ec0022` | 408 |
+| 7 Problem-set checklist | `14596e8` | 416 |
+| 8 Guide (+ prompt fix `20ee704`) | `10c7226` | 432 |
 
 Baseline before Task 1 was 349. No PR yet; the owner STOP is in Task 9.
 
-## Next: session B (Tasks 5 to 8)
+## Next: session C (Task 9)
 
-- The migration test runs only with `TEST_POSTGRES_URL` set to an **empty throwaway** database (it drops the
-  `public` schema). Without it the test is skipped, CI included.
+- Start the throwaway database, then set `TEST_POSTGRES_URL` (the migration and concurrency tests drop its
+  `public` schema; without it they are skipped, CI has its own service).
   `docker run -d --rm -e POSTGRES_PASSWORD=test -e POSTGRES_DB=itera_test -p 127.0.0.1:55439:5432 postgres:15-alpine`,
   then `TEST_POSTGRES_URL=postgresql+asyncpg://postgres:test@127.0.0.1:55439/itera_test`.
-- Progress routes use `signed_in` and `service.owned_pathway` (`app/routers/progress.py`, `app/progress/service.py`).
-- Turning review off leaves existing cards untouched, so Task 6 only has to filter the due list.
-- `sessions.pathway_id` exists for the guide. Sessions and their messages cascade with the pathway.
+- An e2e database needs the course catalogue: migrations alone give a *generated* "Python" pathway instead of
+  CS50P. `python -m app.bootstrap` loads it, or call `run_migrations()` and `_sync()` from `app.bootstrap`.
+- The CI change has not run yet: the workflow only runs on pull requests and `main`.
 
 ## Where the plan was changed
 
@@ -50,6 +56,36 @@ Baseline before Task 1 was 349. No PR yet; the owner STOP is in Task 9.
 
 Recall save took about 20 ms. This is one run per case, not Task 9's gate.
 
+Session B:
+
+- **New migration `k7l8m9n0o1p2`:** `messages.suggestions`, so a reloaded conversation still has its checked
+  links and books. The plan had nowhere to keep them.
+- **Guide links are fetched only when the host resolves to a public address** (redirects too). The learner can
+  steer what the model writes, so an unchecked fetch could probe the server's own network. Private ones are
+  marked not verified. At most 8 links per reply are checked.
+- **The books block is also held back from the stream,** not only from the saved reply.
+- **Model failure mid-stream** sends `{"type": "error", "message"}`; the question stays saved.
+- **Checklist import** skips unknown steps and out-of-range numbers instead of answering 422, so one stale
+  browser entry doesn't lose the rest.
+- **Journal months are UTC months.**
+
+## Live check, guide (2026-12-22, throwaway Postgres 15, real Groq, CS50P)
+
+"I keep missing step 2, Conditionals. What should I read?" (notes off), 3.9 s:
+
+| Suggestion | Marked |
+|---|---|
+| `cs50.harvard.edu/python/2022/lectures/2/` | not verified (really a 404; the real page is `/weeks/1/`) |
+| `docs.python.org/3/tutorial/controlflow.html` | verified |
+| `realpython.com/python-conditional-statements/` | verified |
+| *Automate the Boring Stuff with Python*, Al Sweigart | verified |
+
+This run used the prompt before `20ee704` changed its one line about books. The prose also told the learner to
+do the "Pizza" problem set for conditionals, which is wrong. Only links and books are checked, not claims.
+
 ## Deferred
 
-- Two simultaneous *first* recalls of one step would collide on the card's primary key; one gets a 500.
+- The guide is not told the pathway's own resources and problem sets, so it can name the wrong ones (above).
+- A reply is not saved if the learner disconnects while it streams.
+- With "include my notes" off, earlier replies that quoted notes are still sent as chat history.
+- `llm_call_logs` rows (guide and feedback) hold the learner's text and are not deleted with the pathway.
