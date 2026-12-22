@@ -7,7 +7,7 @@ import re
 import time
 import uuid
 import logging
-from typing import Optional
+from typing import AsyncIterator, Optional
 
 from app.services.llm_client import extract_and_parse_json
 from app.config import get_settings
@@ -126,42 +126,43 @@ async def _call_providers(messages: list, temperature: float, max_tokens: int) -
     raise last_err
 
 
-# ---------- Main tracked call ----------
+# ---------- Streaming providers ----------
 
-async def tracked_llm_call(
-    messages: list,
-    call_type: str,
-    roadmap_id: Optional[str] = None,
-    topic_id: Optional[str] = None,
-    temperature: float = 0.7,
-    max_tokens: int = 2000,
-    db=None,
-) -> dict:
-    """
-    Call the LLM (LLM_PRIMARY first, then the fallback) and log everything.
-    Returns: {"content": str, "log_id": str, "model": str, "provider": str, "latency_ms": int, "tokens_total": int}
-    """
-    start_time = time.time()
-    log_id = str(uuid.uuid4())
-    model_used = None
-    provider_used = None
-    raw_response = ""
-    error_msg = None
-    parsed_ok = False
+async def _deltas(client, **request) -> AsyncIterator[str]:
+    async for chunk in await client.chat.completions.create(stream=True, **request):
+        # Reasoning models send chunks with no content; some providers end with no choices.
+        if chunk.choices and (text := chunk.choices[0].delta.content):
+            yield text
 
-    # Estimate input tokens (~4 chars per token)
+
+async def _stream_ollama(messages: list, temperature: float, max_tokens: int) -> AsyncIterator[str]:
+    from openai import AsyncOpenAI
+    s = get_settings()
+    client = AsyncOpenAI(base_url=f"{s.ollama_base_url}/v1", api_key="ollama")
+    async for text in _deltas(client, model=s.ollama_model, messages=messages, temperature=temperature,
+                              max_tokens=max_tokens):
+        yield text
+
+
+async def _stream_groq(messages: list, temperature: float, max_tokens: int) -> AsyncIterator[str]:
+    from app.services.llm_client import groq_client, groq_kwargs
+    s = get_settings()
+    async for text in _deltas(groq_client(), model=s.groq_model, messages=messages, temperature=temperature,
+                              **groq_kwargs(s.groq_model, max_tokens)):
+        yield text
+
+
+_PROVIDER_STREAMS = {"ollama": _stream_ollama, "groq": _stream_groq}
+
+
+# ---------- Logging ----------
+
+def _record(db, log_id, call_type, messages, raw_response, model_used, provider_used, start_time,
+            parsed_ok, error_msg, roadmap_id=None, topic_id=None) -> tuple[int, int]:
+    """One console line and, when there is a session, one llm_call_logs row. Returns (latency, tokens)."""
+    # Estimate tokens (~4 chars per token)
     input_text = " ".join(m.get("content", "") for m in messages)
     est_input_tokens = max(1, len(input_text) // 4)
-
-    try:
-        raw_response, model_used, provider_used = await _call_providers(messages, temperature, max_tokens)
-        parsed_ok = True
-
-    except Exception as e:
-        error_msg = str(e)
-        model_used = model_used or "unknown"
-        provider_used = provider_used or "unknown"
-
     latency_ms = int((time.time() - start_time) * 1000)
     est_output_tokens = max(0, len(raw_response) // 4)
     est_total_tokens = est_input_tokens + est_output_tokens
@@ -206,6 +207,86 @@ async def tracked_llm_call(
             # Caller's transaction will commit — we don't commit here
         except Exception as log_err:
             logger.warning("[LLM] Failed to write LLM log to DB: %s", log_err)
+
+    return latency_ms, est_total_tokens
+
+
+# ---------- Main tracked calls ----------
+
+async def tracked_llm_stream(
+    messages: list,
+    call_type: str,
+    temperature: float = 0.3,
+    max_tokens: int = 1500,
+    db=None,
+) -> AsyncIterator[str]:
+    """
+    Like tracked_llm_call, but yields the answer as it is written. The fallback provider is only tried
+    while nothing has been yielded. Logged once, when the stream ends.
+    """
+    start_time = time.time()
+    order = get_settings().llm_provider_order
+    parts: list[str] = []
+    model_used = provider_used = "unknown"
+    parsed_ok, error_msg = False, None
+    try:
+        for i, name in enumerate(order):
+            provider_used, model_used = name, getattr(get_settings(), f"{name}_model")
+            try:
+                async for text in _PROVIDER_STREAMS[name](messages, temperature, max_tokens):
+                    parts.append(text)
+                    yield text
+                if not parts:
+                    raise RuntimeError("empty reply")
+                parsed_ok = True
+                return
+            except Exception as err:
+                if parts or i + 1 == len(order):
+                    raise
+                logger.warning("[LLM] %s failed (%s), falling back to %s", name, err, order[i + 1])
+        raise RuntimeError("No LLM provider configured")
+    except Exception as err:
+        error_msg = str(err)
+        raise RuntimeError(f"LLM call failed ({call_type}): {error_msg}") from err
+    finally:
+        _record(db, str(uuid.uuid4()), call_type, messages, "".join(parts), model_used, provider_used,
+                start_time, parsed_ok, error_msg)
+
+
+async def tracked_llm_call(
+    messages: list,
+    call_type: str,
+    roadmap_id: Optional[str] = None,
+    topic_id: Optional[str] = None,
+    temperature: float = 0.7,
+    max_tokens: int = 2000,
+    db=None,
+) -> dict:
+    """
+    Call the LLM (LLM_PRIMARY first, then the fallback) and log everything.
+    Returns: {"content": str, "log_id": str, "model": str, "provider": str, "latency_ms": int, "tokens_total": int}
+    """
+    start_time = time.time()
+    log_id = str(uuid.uuid4())
+    model_used = None
+    provider_used = None
+    raw_response = ""
+    error_msg = None
+    parsed_ok = False
+
+    try:
+        raw_response, model_used, provider_used = await _call_providers(messages, temperature, max_tokens)
+        parsed_ok = True
+
+    except Exception as e:
+        error_msg = str(e)
+        model_used = model_used or "unknown"
+        provider_used = provider_used or "unknown"
+
+    latency_ms, est_total_tokens = _record(
+        db, log_id, call_type, messages, raw_response, model_used, provider_used, start_time,
+        parsed_ok, error_msg, roadmap_id, topic_id,
+    )
 
     if error_msg:
         raise RuntimeError(f"LLM call failed ({call_type}): {error_msg}")
