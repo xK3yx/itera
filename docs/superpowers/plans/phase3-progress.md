@@ -46,7 +46,7 @@ End-to-end on docker compose (fresh volume, real Groq, CS50P and a generated dat
 passed, including the no-key run. Feedback median 0.5 s. Guide replies 0.3 to 1.1 s. Log rows with text: 0 of 29.
 Bench p50: recall save 57 ms, feedback 510 ms, guide 473 ms, generated pathway 26 s (one run).
 
-"I keep missing step 2, Conditionals": all seven replies with a fixed or unfixed prompt named only Problem Set 1,
+"I keep missing step 2, Conditionals": all eight replies (two before `10d107b`, six after) named only Problem Set 1,
 which is step 2's. Before `10d107b` both replies invented its exercises ("Mario", "Cash", "Credit").
 
 ## Where the plan was changed
