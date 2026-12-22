@@ -18,7 +18,8 @@ logger = logging.getLogger(__name__)
 OPEN, CLOSE = "```books", "```"
 MAX_BOOKS = 3
 MAX_LINKS = 8
-_URL = re.compile(r"https?://[^\s<>\"'`]+")
+# Stops at "](" so that [url](url) is two links' worth of text, not one broken URL.
+_URL = re.compile(r"https?://(?:(?!\]\()[^\s<>\"'`])+")
 
 
 async def resolve(host: str) -> list[str]:

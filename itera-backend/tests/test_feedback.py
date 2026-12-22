@@ -27,7 +27,7 @@ class Llm:
 def llm(monkeypatch):
     fake = Llm()
 
-    async def providers(messages, temperature, max_tokens):
+    async def providers(messages, temperature, max_tokens, call_type):
         fake.calls.append({"messages": messages, "temperature": temperature, "max_tokens": max_tokens})
         reply = fake.replies[min(len(fake.calls), len(fake.replies)) - 1]
         if isinstance(reply, Exception):

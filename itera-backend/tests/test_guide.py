@@ -1,5 +1,6 @@
 """The guide: what it is told, what it streams, and which of its suggestions may become links."""
 import json
+import logging
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -305,6 +306,11 @@ async def test_extract_drops_a_broken_books_block(block):
     assert suggest.extract(f"Hello.\n{block}") == ("Hello.", [], [])
 
 
+async def test_extract_splits_a_link_whose_text_is_its_url():
+    url = "https://live.example/a"
+    assert suggest.extract(f"[{url}]({url})")[1] == [url]
+
+
 async def test_extract_keeps_three_books():
     block = json.dumps([{"title": str(n), "author": "x"} for n in range(5)])
     assert len(suggest.extract(f"```books\n{block}\n```")[2]) == 3
@@ -354,6 +360,39 @@ async def test_the_log_keeps_no_learner_text(monkeypatch, db_session, call_type,
         await run
     await db_session.commit()
     assert_metrics_only((await db_session.scalars(select(LLMCallLog))).one(), not fails)
+
+
+@pytest.mark.parametrize("call_type", ["guide", "recall_feedback"])
+async def test_server_logs_quote_no_learner_text_when_a_call_fails(monkeypatch, caplog, call_type):
+    """A provider's error and a broken reply can both repeat what the learner wrote."""
+    async def stream(messages, temperature, max_tokens):
+        raise RuntimeError(f"bad request: {SECRET}")
+        yield
+
+    async def refuse(messages, temperature, max_tokens):
+        raise RuntimeError(f"bad request: {SECRET}")
+
+    async def garble(messages, temperature, max_tokens):
+        return f"not json, {SECRET}, see you in 2030", "some-model", "groq"
+
+    order = property(lambda self: ["groq", "ollama"])  # so the fallback warning is exercised too
+    from app.config import get_settings
+    monkeypatch.setattr(type(get_settings()), "llm_provider_order", order)
+    messages = [{"role": "user", "content": SECRET}]
+    caplog.set_level("DEBUG")
+    log = logging.getLogger("test")
+    for provider in (refuse, garble):
+        monkeypatch.setattr(llm_tracker, "_PROVIDER_CALLS", {"groq": provider, "ollama": provider})
+        monkeypatch.setattr(llm_tracker, "_PROVIDER_STREAMS", {"groq": stream, "ollama": stream})
+        try:
+            if call_type == "guide":
+                await collect(llm_tracker.tracked_llm_stream(messages, call_type))
+            else:
+                await llm_tracker.tracked_llm_call_with_json_retry(messages, call_type, max_retries=1)
+        except Exception:
+            log.exception("as the routers do")
+    assert "failed" in caplog.text
+    assert SECRET not in caplog.text and "2030" not in caplog.text
 
 
 async def test_other_calls_keep_their_text(monkeypatch, db_session):

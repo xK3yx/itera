@@ -112,7 +112,8 @@ async def _call_groq(messages: list, temperature: float, max_tokens: int) -> tup
 _PROVIDER_CALLS = {"ollama": _call_ollama, "groq": _call_groq}
 
 
-async def _call_providers(messages: list, temperature: float, max_tokens: int) -> tuple[str, str, str]:
+async def _call_providers(messages: list, temperature: float, max_tokens: int,
+                          call_type: str = "") -> tuple[str, str, str]:
     """Try each provider in LLM_PRIMARY order and return the first success."""
     order = get_settings().llm_provider_order
     last_err: Exception = RuntimeError("No LLM provider configured")
@@ -122,7 +123,8 @@ async def _call_providers(messages: list, temperature: float, max_tokens: int) -
         except Exception as err:
             last_err = err
             if i + 1 < len(order):
-                logger.warning("[LLM] %s failed (%s) — falling back to %s", name, err, order[i + 1])
+                logger.warning("[LLM] %s failed (%s) — falling back to %s", name, _describe(err, call_type),
+                               order[i + 1])
     raise last_err
 
 
@@ -161,6 +163,11 @@ _PROVIDER_STREAMS = {"ollama": _stream_ollama, "groq": _stream_groq}
 # pathway and are not removed when the learner deletes it.
 LEARNER_TEXT_CALLS = {"recall_feedback", "guide"}
 
+
+def _describe(err: Exception, call_type: str) -> str:
+    """What may be written down about a failure: for learner text, only the kind of error."""
+    return type(err).__name__ if call_type in LEARNER_TEXT_CALLS else str(err)
+
 def _record(db, log_id, call_type, messages, raw_response, model_used, provider_used, start_time,
             parsed_ok, error_msg, roadmap_id=None, topic_id=None) -> tuple[int, int]:
     """One console line and, when there is a session, one llm_call_logs row. Returns (latency, tokens)."""
@@ -172,6 +179,10 @@ def _record(db, log_id, call_type, messages, raw_response, model_used, provider_
     est_total_tokens = est_input_tokens + est_output_tokens
 
     hallucination_flags = detect_hallucinations(raw_response, call_type)
+    if call_type in LEARNER_TEXT_CALLS:
+        # The flags and a provider's error can both quote the text.
+        messages, raw_response, hallucination_flags = [], "", []
+        error_msg = "call failed" if error_msg else None
 
     # Console log — always
     flag_count = len(hallucination_flags)
@@ -183,11 +194,6 @@ def _record(db, log_id, call_type, messages, raw_response, model_used, provider_
     )
     if flag_count:
         logger.warning("[LLM] Hallucination flags: %s", hallucination_flags)
-
-    if call_type in LEARNER_TEXT_CALLS:
-        # The flags and a provider's error can both quote the text.
-        messages, raw_response, hallucination_flags = [], "", []
-        error_msg = "call failed" if error_msg else None
 
     # DB log — if session provided
     if db is not None:
@@ -252,11 +258,14 @@ async def tracked_llm_stream(
             except Exception as err:
                 if parts or i + 1 == len(order):
                     raise
-                logger.warning("[LLM] %s failed (%s), falling back to %s", name, err, order[i + 1])
+                logger.warning("[LLM] %s failed (%s), falling back to %s", name, _describe(err, call_type),
+                               order[i + 1])
         raise RuntimeError("No LLM provider configured")
     except Exception as err:
-        error_msg = str(err)
-        raise RuntimeError(f"LLM call failed ({call_type}): {error_msg}") from err
+        error_msg = _describe(err, call_type)
+        # A chained error would print its message, which can quote the learner.
+        cause = None if call_type in LEARNER_TEXT_CALLS else err
+        raise RuntimeError(f"LLM call failed ({call_type}): {error_msg}") from cause
     finally:
         _record(db, str(uuid.uuid4()), call_type, messages, "".join(parts), model_used, provider_used,
                 start_time, parsed_ok, error_msg)
@@ -284,11 +293,12 @@ async def tracked_llm_call(
     parsed_ok = False
 
     try:
-        raw_response, model_used, provider_used = await _call_providers(messages, temperature, max_tokens)
+        raw_response, model_used, provider_used = await _call_providers(
+            messages, temperature, max_tokens, call_type)
         parsed_ok = True
 
     except Exception as e:
-        error_msg = str(e)
+        error_msg = _describe(e, call_type)
         model_used = model_used or "unknown"
         provider_used = provider_used or "unknown"
 
@@ -346,7 +356,8 @@ async def tracked_llm_call_with_json_retry(
             return parsed
         except (ValueError, Exception) as e:
             if attempt < max_retries:
-                logger.warning("[LLM] JSON parse failed (attempt %d) for %s: %s", attempt + 1, call_type, e)
+                logger.warning("[LLM] JSON parse failed (attempt %d) for %s: %s", attempt + 1, call_type,
+                               _describe(e, call_type))
                 msgs[-1]["content"] += (
                     "\n\nCRITICAL: Your previous response was not valid JSON. "
                     "Return ONLY a valid JSON object. No markdown, no explanation, no text outside the JSON."
@@ -354,5 +365,5 @@ async def tracked_llm_call_with_json_retry(
             else:
                 raise ValueError(
                     f"LLM failed to produce valid JSON after {max_retries + 1} attempts "
-                    f"for call_type={call_type}: {e}"
-                )
+                    f"for call_type={call_type}: {_describe(e, call_type)}"
+                ) from None
