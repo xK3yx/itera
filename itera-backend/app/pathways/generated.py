@@ -118,7 +118,7 @@ _HANDS_ON = (
     "with what they have. Never set a task that is unsafe to do untrained (clinical, electrical and "
     "the like): give a paper or observation task instead. "
 )
-# For a skill with a formal route the model isn't left to judge what is safe: it never hears of hands-on work.
+# For a skill whose formal route is gated, always or for some of the work, the model isn't left to judge what is safe: it never hears of hands-on work.
 _ON_PAPER = (
     f'Give each step one concrete "task", at most {TASK_MAX} characters. Every task is reading, observation '
     "or paper work only. Never ask them to measure or treat a body or to touch wiring, not even a simulated one. "
@@ -137,6 +137,7 @@ def _messages(skill: str, request: dict) -> list[dict]:
         lines.append(f"Time available: {budget:g} hours in total. The step hours must add up to no more than that.")
     elif request.get("hours_per_week"):
         lines.append(f"Time available: {request['hours_per_week']} hours a week.")
+    route = match_formal_route(skill, committed_routes())  # gated: True, "sometimes" or False
     # Only say what applies: with no language or background, these rules made the model return no steps.
     stack = "Teach only programming languages the learner named. " if _named_languages(request) else ""
     if request.get("background"):
@@ -147,7 +148,7 @@ def _messages(skill: str, request: dict) -> list[dict]:
             f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. {stack}"
             "For each step give up to 2 short titles of encyclopedia articles about its topic. "
             "The title is a plain name for what they will learn, without words like \"Self-Study Pathway\". "
-            f"{_ON_PAPER if match_formal_route(skill, committed_routes()) else _HANDS_ON}"
+            f"{_ON_PAPER if route and route.gated else _HANDS_ON}"
             "Do not write any web addresses. Reply with JSON only: "
             '{"title": "...", "steps": [{"title": "...", "goal": "one line", "hours": 8, '
             '"key_points": ["3 to 6 short points"], "reading_titles": ["Article title"], '

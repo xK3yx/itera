@@ -599,8 +599,8 @@ async def test_a_video_about_the_step_is_preferred_to_one_that_only_names_the_sk
         "Watercolour landscapes step by step", "Chinese painting for beginners", "Watercolour painting"]
 
 
-@pytest.mark.parametrize("skill", ["nursing", "become a doctor", "electrician", "physiotherapy", "house wiring"])
-async def test_a_skill_with_a_formal_route_only_gets_paper_tasks(llm, skill):
+@pytest.mark.parametrize("skill", ["nursing", "become a doctor", "electrician", "physiotherapy", "house wiring", "mechanical engineering"])
+async def test_a_skill_with_a_gated_formal_route_only_gets_paper_tasks(llm, skill):
     fake = llm(_outline())
     await outline(skill, {"text": skill})
     prompt = fake.text().lower()
@@ -609,8 +609,10 @@ async def test_a_skill_with_a_formal_route_only_gets_paper_tasks(llm, skill):
     assert "do at home with what they have" not in prompt  # the hands-on wording is not sent at all
 
 
-async def test_other_skills_keep_hands_on_tasks(llm):
+# Routes that are never gated (accounting, carpentry, computer science) count as other skills.
+@pytest.mark.parametrize("skill", ["watercolour", "accounting", "carpentry", "computer science"])
+async def test_other_skills_keep_hands_on_tasks(llm, skill):
     fake = llm(_outline())
-    await outline("watercolour", {"text": "watercolour"})
+    await outline(skill, {"text": skill})
     prompt = fake.text().lower()
     assert "do at home with what they have" in prompt and "simulated" not in prompt
