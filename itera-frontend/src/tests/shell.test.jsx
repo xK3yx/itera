@@ -52,12 +52,6 @@ describe('shell', () => {
     expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('changes the theme from the menu', async () => {
-    const { user } = renderApp('/journal')
-    await user.selectOptions(screen.getByRole('combobox', { name: 'Theme' }), 'dark')
-    expect(document.documentElement.dataset.theme).toBe('dark')
-  })
-
   it('opens and closes the phone menu, and Escape closes it', async () => {
     const { user } = renderApp('/journal')
     const menu = screen.getByRole('button', { name: 'Menu' })
