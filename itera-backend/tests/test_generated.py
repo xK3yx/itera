@@ -361,9 +361,9 @@ async def test_a_youtube_error_still_builds_the_step(db_session, monkeypatch):
 async def test_one_video_is_added_and_cached(db_session, monkeypatch):
     searches = []
 
-    async def find(client, key, query, language, limit):
+    async def find(client, key, query, language, limit, learner):
         searches.append(query)
-        assert limit == 5
+        assert (limit, learner) == (5, "watercolour")
         return [{"title": "Washes course", "url": "https://www.youtube.com/watch?v=abc", "channel": "Art"},
                 {"title": "Second", "url": "https://www.youtube.com/watch?v=def", "channel": "Art"}]
 
@@ -486,7 +486,7 @@ async def test_the_contact_can_be_set_in_env(tmp_path, monkeypatch):
 
 
 def _videos(*ids):
-    async def find(client, key, query, language, limit):
+    async def find(client, key, query, language, **kwargs):
         return [{"title": i, "url": f"https://www.youtube.com/watch?v={i}", "channel": i} for i in ids]
 
     return find

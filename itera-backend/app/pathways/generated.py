@@ -186,7 +186,7 @@ async def _video(title: str, skill: str, client, db, yt_key: str, lock) -> list[
         return cached
     try:
         found = await asyncio.wait_for(
-            find_youtube(client, yt_key, query, language, limit=VIDEOS_KEPT), VIDEO_TIMEOUT_S)
+            find_youtube(client, yt_key, query, language, limit=VIDEOS_KEPT, learner=skill), VIDEO_TIMEOUT_S)
     except Exception as e:  # noqa: BLE001 - quota or network; the message can hold the API key
         logger.warning("[Generated] YouTube lookup failed for '%s': %s", query, type(e).__name__)
         return []
