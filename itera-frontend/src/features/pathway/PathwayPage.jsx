@@ -1,3 +1,4 @@
+import { useTitle } from '../../hooks/useTitle'
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useBuildStream } from '../../hooks/useBuildStream'
@@ -19,6 +20,10 @@ export default function PathwayPage() {
   useEffect(() => {
     if (failed) forgetPathway(pid)
   }, [failed, pid])
+
+  // A pathway on screen names the tab itself.
+  const missing = error?.status === 404 ? "We can't find this pathway" : error ? "We couldn't open this pathway" : null
+  useTitle(pathway ? null : missing)
 
   if (!pathway) {
     if (error?.status === 404) {

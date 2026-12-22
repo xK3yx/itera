@@ -151,7 +151,7 @@ async def due_cards(db: AsyncSession, user: User, now: datetime, limit: int, by:
     )).all()
     due = [{
         "pathway_id": card.pathway_id, "pathway_title": title, "step_id": card.step_id, "step_title": step.title,
-        "key_points": step.key_points, "problem_sets": step.problem_sets, "box": card.box, "due_at": card.due_at,
+        "step_position": step.position, "key_points": step.key_points, "problem_sets": step.problem_sets, "box": card.box, "due_at": card.due_at,
     } for card, title, step in rows]
     counts = {box: (cards, waiting) for box, cards, waiting in await db.execute(
         scheduled(ReviewCard.box, func.count(), func.count().filter(ReviewCard.due_at <= cutoff))

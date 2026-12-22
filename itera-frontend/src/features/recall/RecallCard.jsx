@@ -1,5 +1,6 @@
 // One card to recall: write on the front, turn it over, and say how it went. Used by the recall page and
 // the review session. What is typed is kept on this device until it is saved.
+import { shownTitle } from '../../lib/stepTitle'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -127,7 +128,7 @@ export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel
             <article className={`flip-face flip-front ${FACE}`} inert={side === 'back'}>
               <header className={HEADER}>
                 <h2 id={`${id}-question`} ref={frontTitle} tabIndex={-1} className={TITLE}>
-                  Explain <em>{step.title}</em> in your own words.
+                  Explain <em>{shownTitle(step.title, step.position)}</em> in your own words.
                 </h2>
               </header>
               <form onSubmit={flip} className="flex flex-1 flex-col">

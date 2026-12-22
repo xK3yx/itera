@@ -1,4 +1,5 @@
 // One step as an index card: a red top rule and a ruled body. Every line sits on a 34px rule.
+import { shownTitle } from '../../lib/stepTitle'
 import { useId } from 'react'
 import { useTicks } from '../../hooks/useProgress'
 import { bookTitle } from '../../lib/books'
@@ -105,7 +106,7 @@ export function CardFace({ step, ticks, children }) {
   return (
     <article className="card-stack border border-line bg-surface">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 border-b-2 border-red px-4 pt-4.5 pb-3 wide:px-7">
-        <h2 className="min-w-0 text-[1.75rem] font-bold">{step.title}</h2>
+        <h2 className="min-w-0 text-[1.75rem] font-bold">{shownTitle(step.title, step.position)}</h2>
         <p className="font-mono text-[0.8125rem] text-muted">
           step {step.position} · {hoursLabel(step.hours)}
         </p>

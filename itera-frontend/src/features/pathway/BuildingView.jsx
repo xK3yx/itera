@@ -1,3 +1,5 @@
+import { useTitle } from '../../hooks/useTitle'
+import { shownTitle } from '../../lib/stepTitle'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { hoursLabel } from '../../lib/dates'
 import Button from '../../ui/Button'
@@ -7,7 +9,7 @@ function Card({ step }) {
   return (
     <article className="border border-line bg-surface">
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 border-b-2 border-red px-4 pt-3.5 pb-2.5 wide:px-7">
-        <h2 className="min-w-0 text-xl font-bold">{step.title}</h2>
+        <h2 className="min-w-0 text-xl font-bold">{shownTitle(step.title, step.position)}</h2>
         <p className="font-mono text-[0.8125rem] text-muted">
           step {step.position} · {hoursLabel(step.hours)}
         </p>
@@ -22,6 +24,7 @@ export default function BuildingView({ pathway, lost }) {
   const form = useLocation().state?.form
   const title = pathway.title || pathway.skill
   const count = pathway.steps.length
+  useTitle(title)
 
   if (pathway.status === 'failed') {
     return (

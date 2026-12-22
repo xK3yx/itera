@@ -1,4 +1,6 @@
 // Every due card, one at a time, from all pathways. The queue is fixed when the session starts.
+import { useTitle } from '../../hooks/useTitle'
+import { shownTitle } from '../../lib/stepTitle'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
@@ -95,11 +97,11 @@ function Session({ due, round, onAgain }) {
         <span className="font-mono">
           Card {Math.min(due.length, due.length - queue.length + 1)} of {due.length}
         </span>{' '}
-        · {card.step_title} · {card.pathway_title}
+        · {shownTitle(card.step_title, card.step_position)} · {card.pathway_title}
       </p>
       <RecallCard
         key={card.step_id}
-        step={{ id: card.step_id, title: card.step_title, key_points: card.key_points, problem_sets: card.problem_sets }}
+        step={{ id: card.step_id, title: shownTitle(card.step_title, card.step_position), key_points: card.key_points, problem_sets: card.problem_sets }}
         pathwayId={card.pathway_id}
         focusOnOpen={moved}
         nextLabel={queue.length > 1 ? 'Next card' : 'Finish'}
@@ -137,6 +139,7 @@ function Round({ round, onAgain }) {
 
 export default function ReviewPage() {
   const signedIn = useAuthStore((s) => Boolean(s.token))
+  useTitle('Review')
   const [round, setRound] = useState(0)
   const [began, setBegan] = useState(signedIn)
   if (signedIn && !began) setBegan(true)

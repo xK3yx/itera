@@ -7,6 +7,7 @@ import SignUpPage from './features/auth/SignUpPage'
 import MyPathwaysPage from './features/pathway/MyPathwaysPage'
 import PathwayPage from './features/pathway/PathwayPage'
 import StartPage from './features/start/StartPage'
+import { useTitle } from './hooks/useTitle'
 import useAuthStore from './store/authStore'
 import Shell from './ui/Shell'
 
@@ -17,6 +18,7 @@ const JournalPage = lazy(() => import('./features/journal/JournalPage'))
 const PrintPage = lazy(() => import('./features/print/PrintPage'))
 
 function NotHere() {
+  useTitle('Not here')
   return (
     <div className="mx-auto max-w-2xl">
       <h1 className="text-3xl font-bold">Not here</h1>

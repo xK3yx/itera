@@ -2,6 +2,8 @@
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { usePathway } from '../../hooks/usePathway'
+import { useTitle } from '../../hooks/useTitle'
+import { shownTitle } from '../../lib/stepTitle'
 import useAuthStore from '../../store/authStore'
 import Notice from '../../ui/Notice'
 import RecallCard from './RecallCard'
@@ -17,6 +19,9 @@ export default function RecallPage() {
 
   const pathway = mine?.id === pid ? mine : null
   const here = `/p/${pid}/step/${n}`
+  const open = pathway?.steps.find((s) => String(s.position) === n)
+  useTitle(open ? `Recall: ${shownTitle(open.title, open.position)}` : 'Recall', pathway?.title)
+
   if (!pathway) {
     if (!signedIn) return <Navigate to={`/signin?next=${encodeURIComponent(`${here}/recall`)}`} replace />
     if (error) return <Notice tone="error">{error.message}</Notice>

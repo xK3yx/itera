@@ -1,3 +1,4 @@
+import { useTitle } from '../../hooks/useTitle'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
@@ -54,6 +55,7 @@ function CarryOnAccount() {
 }
 
 export default function StartPage() {
+  useTitle('Start a pathway')
   const navigate = useNavigate()
   const token = useAuthStore((s) => s.token)
   const [stored, setStored] = useState(devicePathways)

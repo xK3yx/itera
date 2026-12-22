@@ -1,4 +1,6 @@
 // A ready pathway: the open step as a card, with the review box beside it.
+import { useTitle } from '../../hooks/useTitle'
+import { shownTitle } from '../../lib/stepTitle'
 import { useMutation } from '@tanstack/react-query'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../lib/api'
@@ -105,6 +107,7 @@ export default function PathwayView({ pathway }) {
   const states = pathway.owned_by_me ? pathway.progress.steps : null
 
   const at = steps.findIndex((s) => String(s.position) === n)
+  useTitle(at === -1 ? null : shownTitle(steps[at].title, steps[at].position), pathway.title)
   if (at === -1) {
     const current = (!n && states && steps.find((s) => states[s.id]?.state === 'current')) || steps[0]
     return <Navigate to={`/p/${pid}/step/${current.position}`} replace />

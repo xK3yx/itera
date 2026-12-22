@@ -1,4 +1,5 @@
 // Every pathway the learner has: from their account, or, signed out, from this device.
+import { useTitle } from '../../hooks/useTitle'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -187,6 +188,7 @@ function DeviceList() {
 export default function MyPathwaysPage() {
   const signedIn = useAuthStore((s) => Boolean(s.token))
   const heading = useRef(null)
+  useTitle('Your pathways')
   return (
     <div className="mx-auto max-w-3xl">
       <h1 ref={heading} tabIndex={-1} className="text-3xl font-bold focus:outline-none">

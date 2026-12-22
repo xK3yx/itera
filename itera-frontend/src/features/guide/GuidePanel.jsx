@@ -1,4 +1,5 @@
 // The side panel where the learner asks about the pathway they are on.
+import { shownTitle } from '../../lib/stepTitle'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useGuide } from '../../hooks/useGuide'
 import { richText } from '../../lib/richText'
@@ -119,10 +120,10 @@ export default function GuidePanel({ pid, step, open, onClose }) {
         {ready && !messages.length && !pending && step && (
           <div>
             <p className="text-muted">
-              Ask about step {step.position}, {step.title}, or anything else on this pathway.
+              Ask about step {step.position}, {shownTitle(step.title, step.position)}, or anything else on this pathway.
             </p>
             <ul aria-label="Example questions" className="mt-3 grid gap-2">
-              {examples(step.title).map((text) => (
+              {examples(shownTitle(step.title, step.position)).map((text) => (
                 <li key={text}>
                   <button
                     type="button"

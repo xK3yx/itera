@@ -1,4 +1,5 @@
 // The review box: four columns of cards, each coming back less often than the one before.
+import { shownTitle } from '../../lib/stepTitle'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useReview, useReviewSwitch } from '../../hooks/useProgress'
@@ -52,7 +53,7 @@ function Due({ data }) {
         <ul aria-labelledby="due-title" className="flex flex-col gap-1.5">
           {data.due.map((card) => (
             <li key={card.step_id}>
-              {card.step_title} · {card.pathway_title}
+              {shownTitle(card.step_title, card.step_position)} · {card.pathway_title}
             </li>
           ))}
         </ul>

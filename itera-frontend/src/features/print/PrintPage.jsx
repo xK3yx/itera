@@ -1,5 +1,7 @@
 // The whole pathway as a document: black on white, addresses written out, boxes to tick with a pen.
-import { useEffect, useId } from 'react'
+import { useTitle } from '../../hooks/useTitle'
+import { shownTitle } from '../../lib/stepTitle'
+import { useId } from 'react'
 import { Link, Navigate, useParams } from 'react-router-dom'
 import { useBuildStream } from '../../hooks/useBuildStream'
 import { usePathway } from '../../hooks/usePathway'
@@ -52,7 +54,7 @@ function Step({ step }) {
     <section className="mt-5 break-inside-avoid border-t border-line pt-3">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="text-lg font-bold">
-          {step.position}. {step.title}
+          {step.position}. {shownTitle(step.title, step.position)}
         </h2>
         <p className="shrink-0 font-mono text-[0.8125rem]">{hoursLabel(step.hours)}</p>
       </div>
@@ -142,16 +144,8 @@ export default function PrintPage() {
   const { data: pathway, error } = usePathway(pid)
   useBuildStream(pid, Boolean(pathway?.books_pending)) // books can arrive after the steps
 
-  // The name a browser offers for the PDF.
-  const title = pathway?.title
-  useEffect(() => {
-    if (!title) return
-    const before = document.title
-    document.title = `${title} · Itera`
-    return () => {
-      document.title = before
-    }
-  }, [title])
+  // Also the name a browser offers for the PDF.
+  useTitle(pathway?.title ?? 'Print')
 
   if (pathway && pathway.status !== 'ready') return <Navigate to={`/p/${pid}`} replace />
 

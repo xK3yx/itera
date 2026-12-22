@@ -1,4 +1,5 @@
 // The cards of the box as tabs: five around the open one, and every step in a list.
+import { shownTitle } from '../../lib/stepTitle'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { onDay } from '../../lib/dates'
@@ -44,7 +45,7 @@ export default function StepNav({ pid, steps, at, states }) {
                 <li key={step.id} className="flex min-w-0 flex-1 basis-0">
                   <Link
                     to={to(step)}
-                    title={step.title}
+                    title={shownTitle(step.title, step.position)}
                     aria-current={step === current ? 'step' : undefined}
                     onClick={() => setOpen(false)}
                     className={`flex min-h-11 w-full min-w-0 items-center border px-3 py-1 leading-tight text-ink no-underline hover:text-ink ${
@@ -56,7 +57,7 @@ export default function StepNav({ pid, steps, at, states }) {
                     }`}
                   >
                     <span className="line-clamp-2 break-words">
-                      {step.position} {step.title}
+                      {step.position} {shownTitle(step.title, step.position)}
                     </span>
                   </Link>
                 </li>
@@ -97,7 +98,7 @@ export default function StepNav({ pid, steps, at, states }) {
                 className="flex min-h-11 items-center gap-3 px-3 py-2 text-ink no-underline hover:bg-tab hover:text-ink aria-[current]:font-bold"
               >
                 <span className="w-6 shrink-0 font-mono text-[0.8125rem] text-muted">{step.position}</span>
-                <span className="min-w-0 flex-1">{step.title}</span>
+                <span className="min-w-0 flex-1">{shownTitle(step.title, step.position)}</span>
                 {states && <span className="shrink-0 text-right text-[0.8125rem] text-muted">{stateWords(states[step.id])}</span>}
               </Link>
             </li>

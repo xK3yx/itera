@@ -65,7 +65,7 @@ async def test_only_due_cards_oldest_first(client, db_session):
     data = await due(client, alice)
     assert titles(data) == ["step 3", "step 1", "step 5"]
     first = data["due"][0]
-    assert set(first) == {"pathway_id", "pathway_title", "step_id", "step_title", "key_points", "problem_sets",
+    assert set(first) == {"pathway_id", "pathway_title", "step_id", "step_title", "step_position", "key_points", "problem_sets",
                           "box", "due_at"}
     assert first["problem_sets"] == []  # the session card shows what there was to practise with
     assert (first["pathway_id"], first["pathway_title"], first["step_id"], first["key_points"], first["box"]) == (

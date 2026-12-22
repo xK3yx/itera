@@ -1,4 +1,6 @@
 // Every recall, newest first, under the months of the learner's own time zone.
+import { useTitle } from '../../hooks/useTitle'
+import { shownTitle } from '../../lib/stepTitle'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
@@ -39,7 +41,7 @@ function Entry({ entry }) {
   return (
     <article className="border-b border-line px-4 py-4 last:border-b-0 wide:px-5">
       <p className="font-mono text-[0.8125rem] text-muted">{dateLabel(entry.created_at)}</p>
-      <h3 className="text-base font-bold">{entry.step_title}</h3>
+      <h3 className="text-base font-bold">{shownTitle(entry.step_title, entry.step_position)}</h3>
       <p className="text-sm">
         <Link to={`/p/${entry.pathway_id}/step/${entry.step_position}`} className="inline-block py-1">
           {entry.pathway_title}
@@ -146,6 +148,7 @@ export default function JournalPage() {
   const signedIn = useAuthStore((s) => Boolean(s.token))
   const [params, setParams] = useSearchParams()
   const pathway = params.get('pathway') ?? ''
+  useTitle('Journal')
   if (!signedIn) return <Navigate to="/signin?next=%2Fjournal" replace />
 
   return (

@@ -1,3 +1,4 @@
+import { useTitle } from '../../hooks/useTitle'
 import { useId, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -10,6 +11,7 @@ import { isRecall, safeNext } from './next'
 
 // The two sign-in pages are one form with different fields.
 export default function AuthForm({ title, fields, action, submit, busyLabel, other, forRecall }) {
+  useTitle(title)
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const navigate = useNavigate()
