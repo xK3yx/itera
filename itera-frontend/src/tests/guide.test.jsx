@@ -233,6 +233,22 @@ describe('rich text', () => {
     expect(out).not.toHaveTextContent('---')
   })
 
+  it('shows maths without its LaTeX markers', () => {
+    const out = show('It is \\(O(n^2)\\), not \\[O(n)\\].\n\n$$\nO(\\log n)\n$$\n\n- **$$n$$** steps', [])
+    expect(out.textContent).toContain('It is O(n^2), not O(n).')
+    expect(out.textContent).toContain('O(\\log n)')
+    expect(out.querySelector('li strong')).toHaveTextContent(/^n$/)
+    expect(out.textContent).not.toMatch(/\$\$|\\[()[\]]/)
+  })
+
+  it('leaves those marks alone inside code, and a single dollar anywhere', () => {
+    const code = 'grep "\\(a\\)" $$'
+    const out = show(`It costs $5, \`$$\` is the shell's id.\n\n\`\`\`sh\n${code}\n\`\`\`\n\n- x\n  \`\`\`\n  \\[1\\]\n  \`\`\``, [])
+    expect(out.textContent).toContain('It costs $5')
+    expect(out.querySelector('p code')).toHaveTextContent('$$')
+    expect([...out.querySelectorAll('pre')].map((pre) => pre.textContent)).toEqual([code, '\\[1\\]'])
+  })
+
   it('takes the fence\'s own indent off code inside a list', () => {
     const out = show('- loop\n  ```\n  for i in x:\n      pass\n  ```', [])
     expect(out.querySelector('pre').textContent).toBe('for i in x:\n    pass')

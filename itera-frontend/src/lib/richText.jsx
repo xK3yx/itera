@@ -172,9 +172,14 @@ function blocks(text) {
   return out
 }
 
+// Maths is asked for in plain text. LaTeX markers that come anyway are dropped, except inside code.
+const CODE = /(```[\s\S]*?(?:```|$)|`[^`]+`)/
+const unmarked = (text) =>
+  text.split(CODE).map((part, i) => (i % 2 ? part : part.replace(/\\[()[\]]|\$\$/g, ''))).join('')
+
 export function richText(text, links) {
   const verified = links ? new Set(links.filter((l) => l.verified && /^https?:\/\//.test(l.url)).map((l) => l.url)) : null
-  return blocks(text).map((block, i) => {
+  return blocks(unmarked(text)).map((block, i) => {
     if (block.type === 'table') return block.lines.length ? table(block.lines, verified, i) : null
     if (block.type === 'hr') return <hr key={i} className="mt-2 border-line" />
     if (block.type === 'pre') {
