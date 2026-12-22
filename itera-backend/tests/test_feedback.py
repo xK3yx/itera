@@ -146,3 +146,10 @@ async def test_only_the_entry_owner(client, db_session, llm):
     assert (await ask(client, entry_id, bob)).status_code == 404
     assert (await ask(client, str(uuid.uuid4()), alice)).status_code == 404
     assert llm.calls == []
+
+
+def test_a_point_that_lists_several_items_needs_most_of_them():
+    from app.progress.feedback import SYSTEM
+    prompt = SYSTEM.lower()
+    assert "lists several items" in prompt and "only if the learner shows most of them" in prompt
+    assert "advice names the missing ones" in prompt
