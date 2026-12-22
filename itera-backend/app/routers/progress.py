@@ -14,7 +14,7 @@ from app.models.user import User
 from app.pathways import service as pathways
 from app.progress import service
 from app.progress.feedback import grade
-from app.schemas.progress import RecallRequest
+from app.schemas.progress import RecallRequest, ReviewSwitch
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/progress", tags=["Progress"])
@@ -29,6 +29,10 @@ async def signed_in(user: User | None = Depends(get_optional_user)) -> User:
         raise HTTPException(status_code=401, detail="Sign in to track your progress",
                             headers={"WWW-Authenticate": "Bearer"})
     return user
+
+
+def now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 @router.post("/pathways/{pid}/steps/{step_id}/recall", status_code=201)
@@ -47,7 +51,7 @@ async def recall(
         # A failed build deletes its steps, and journal entries would go with them.
         raise HTTPException(status_code=409, detail="This pathway isn't ready yet")
     entry, card = await service.record_recall(
-        db, pathway, step, user, request.text, request.built, request.mark, datetime.now(timezone.utc),
+        db, pathway, step, user, request.text, request.built, request.mark, now(),
     )
     states = await service.step_states(db, pathway, user)
     await db.commit()
@@ -61,6 +65,22 @@ async def recall(
 @router.get("/pathways/{pid}")
 async def read(pid: str, user: User = Depends(signed_in), db: AsyncSession = Depends(get_db)):
     return await service.pathway_progress(db, await service.owned_pathway(db, pid, user), user)
+
+
+@router.patch("/pathways/{pid}")
+async def switch_review(pid: str, request: ReviewSwitch, user: User = Depends(signed_in),
+                        db: AsyncSession = Depends(get_db)):
+    """Cards are left as they are; the due list skips them while review is off."""
+    pathway = await service.owned_pathway(db, pid, user)
+    pathway.review_enabled = request.review_enabled
+    await db.commit()
+    return {"review_enabled": request.review_enabled}
+
+
+@router.get("/review/due")
+async def review_due(limit: int = Query(20, ge=1, le=50), user: User = Depends(signed_in),
+                     db: AsyncSession = Depends(get_db)):
+    return await service.due_cards(db, user, now(), limit)
 
 
 @router.get("/journal")

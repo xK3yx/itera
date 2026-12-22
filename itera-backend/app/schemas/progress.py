@@ -9,3 +9,7 @@ class RecallRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     built: str | None = Field(default=None, max_length=1000)
     mark: Literal["got", "partly", "missed"]
+
+
+class ReviewSwitch(BaseModel):
+    review_enabled: bool

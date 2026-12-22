@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -121,3 +121,22 @@ async def journal(db: AsyncSession, user: User, pid: str | None, before: datetim
             months.append({"month": month, "entries": []})
         months[-1]["entries"].append({name: getattr(entry, name) for name in JOURNAL_FIELDS} | {"pathway_title": title})
     return {"months": months, "next_before": rows[limit - 1][0].created_at if len(rows) > limit else None}
+
+
+async def due_cards(db: AsyncSession, user: User, now: datetime, limit: int) -> dict:
+    """Cards to review, oldest first. When none are, when the next one will be."""
+    def scheduled(*columns):
+        return (select(*columns).select_from(ReviewCard).join(Pathway, Pathway.id == ReviewCard.pathway_id)
+                .where(ReviewCard.user_id == user.id, ReviewCard.learned_at.is_(None), Pathway.review_enabled))
+
+    rows = (await db.execute(
+        scheduled(ReviewCard, Pathway.title, PathwayStep)
+        .join(PathwayStep, PathwayStep.id == ReviewCard.step_id)
+        .where(ReviewCard.due_at <= now).order_by(ReviewCard.due_at, PathwayStep.position).limit(limit)
+    )).all()
+    due = [{
+        "pathway_id": card.pathway_id, "pathway_title": title, "step_id": card.step_id, "step_title": step.title,
+        "key_points": step.key_points, "box": card.box, "due_at": card.due_at,
+    } for card, title, step in rows]
+    next_due_at = None if due else await db.scalar(scheduled(func.min(ReviewCard.due_at)))
+    return {"due": due, "next_due_at": next_due_at}
