@@ -148,6 +148,7 @@ npm test
 npm run lint
 npm run build
 node scripts/check-size.js   # the first load stays under 200 KB of JavaScript, gzipped
+npm run e2e   # a learner's whole visit in Edge, against the running stack; asks the guide one real question, not run in CI
 ```
 
 ## License

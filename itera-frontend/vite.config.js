@@ -14,5 +14,6 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/tests/setup.js',
+    include: ['src/**/*.test.{js,jsx}'], // e2e/ belongs to Playwright
   },
 })

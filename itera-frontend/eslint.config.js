@@ -27,6 +27,11 @@ export default defineConfig([
     },
   },
   {
+    // The browser scripts run in Node, with functions handed to the page.
+    files: ['e2e/**/*.js'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
     // Build/config files run in Node, not the browser.
     files: ['*.config.js'],
     languageOptions: { globals: globals.node },
