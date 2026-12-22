@@ -65,21 +65,26 @@ function ProblemSets({ sets, ticks }) {
       <legend className="font-bold leading-[34px]">Problem sets</legend>
       <ul>
         {sets.map((set, number) => (
-          <li key={set.url} className="flex items-start">
-            {/* The label is the box's hit area: 44px wide, and two rules tall under a finger. */}
+          // Under a finger a row is two rules tall, and its words stay on the first of them.
+          <li key={set.url} className={`flex items-start ${ticks ? 'pointer-coarse:min-h-[68px]' : ''}`}>
+            {/* The label is the box's hit area: 44px wide, and as tall as the row. */}
             {ticks && (
-              <label className="flex h-[34px] w-9 shrink-0 cursor-pointer items-center pointer-coarse:h-[68px] pointer-coarse:w-11">
-              <input
-                type="checkbox"
-                aria-label={set.name}
-                checked={done.includes(number)}
-                onChange={() => toggle(number)}
-                className="size-5 accent-action"
-              />
+              <label className="flex h-[34px] w-9 shrink-0 cursor-pointer items-start pointer-coarse:h-[68px] pointer-coarse:w-11">
+                <input
+                  type="checkbox"
+                  aria-label={set.name}
+                  checked={done.includes(number)}
+                  onChange={() => toggle(number)}
+                  className="mt-[7px] size-5 accent-action"
+                />
               </label>
             )}
-            <span className={`min-w-0 pointer-coarse:leading-[68px] ${done.includes(number) ? 'line-through' : ''}`}>
-              <Out live={Boolean(ticks)} href={set.url} className={done.includes(number) ? 'text-muted' : ''}>
+            <span className={`min-w-0 ${done.includes(number) ? 'line-through' : ''}`}>
+              <Out
+                live={Boolean(ticks)}
+                href={set.url}
+                className={`${ticks ? 'pointer-coarse:block pointer-coarse:min-h-[68px]' : ''} ${done.includes(number) ? 'text-muted' : ''}`}
+              >
                 {set.name}
               </Out>
             </span>

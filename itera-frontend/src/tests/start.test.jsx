@@ -150,6 +150,12 @@ describe('a first visit', () => {
     expect(card.querySelectorAll('a, button, input, [tabindex]')).toHaveLength(0)
   })
 
+  it('has single-height rows on touch, since nothing in it is pressed', () => {
+    fakeApi()
+    renderApp('/')
+    expect(sample().innerHTML).not.toContain('pointer-coarse')
+  })
+
   it('shows the real CS50P entry', () => {
     server({})
     renderApp('/')

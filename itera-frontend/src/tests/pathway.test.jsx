@@ -193,6 +193,20 @@ describe('the header', () => {
   })
 })
 
+describe('a problem-set row', () => {
+  // jsdom lays nothing out, so this holds the classes that put text on the 34px rules.
+  it('keeps its words on one ruled row, in a box two rows tall under a finger', async () => {
+    serve(pathway())
+    renderApp('/p/abc/step/2')
+    const group = within(await card()).getByRole('group', { name: 'Problem sets' })
+    expect(group.innerHTML).not.toContain('leading-[68px]')
+    for (const row of within(group).getAllByRole('listitem')) {
+      expect(row).toHaveClass('items-start', 'pointer-coarse:min-h-[68px]')
+      expect(within(row).getByRole('checkbox').parentElement).toHaveClass('items-start', 'pointer-coarse:h-[68px]')
+    }
+  })
+})
+
 describe('problem-set ticks', () => {
   const box = (name) => screen.getByRole('checkbox', { name })
 
