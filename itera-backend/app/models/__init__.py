@@ -7,8 +7,10 @@ from app.models.catalogue import CatalogueMeta, Course, CourseUnit
 from app.models.pathway import Pathway, PathwayBook, PathwayStep
 from app.models.link_check import LinkCheck
 from app.models.book_cache import BookCache
+from app.models.progress import RecallEntry, ReviewCard, StepCheck
 
 __all__ = [
     "User", "Session", "Message", "LLMCallLog", "ResourceCache", "CatalogueMeta", "Course", "CourseUnit",
     "Pathway", "PathwayBook", "PathwayStep", "LinkCheck", "BookCache",
+    "RecallEntry", "ReviewCard", "StepCheck",
 ]
