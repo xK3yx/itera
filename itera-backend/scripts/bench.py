@@ -1,7 +1,8 @@
 """Small API benchmark: python scripts/bench.py --base http://localhost:8000
 
 Registers a throwaway user, then prints p50/p95 for login, anchored pathway builds
-and reading a pathway, and one generated build (skipped without an LLM).
+and reading a pathway, recall, AI feedback and the guide, and one generated build (the model ones are
+skipped without an LLM).
 """
 import argparse
 import statistics
@@ -42,6 +43,42 @@ def build(c: httpx.Client, text: str) -> tuple[str, float, float]:
     return pid, first or 0.0, (time.perf_counter() - start) * 1000
 
 
+def study(c: httpx.Client, pid: str, auth: dict, runs: int) -> list[tuple[str, list[float], str]]:
+    """Recall save, AI feedback and the guide on the learner's own pathway. The last two call the model."""
+    c.post("/api/pathways/claim", json={"ids": [pid]}, headers=auth).raise_for_status()
+    step = c.get(f"/api/pathways/{pid}").json()["steps"][0]["id"]
+    entries = []
+
+    def recall(i: int) -> None:
+        res = c.post(f"/api/progress/pathways/{pid}/steps/{step}/recall", headers=auth,
+                     json={"text": "I call functions with arguments and keep results in variables.", "mark": "partly"})
+        res.raise_for_status()
+        entries.append(res.json()["entry"]["id"])
+
+    rows = [("recall saved", time_calls(recall, runs), "no LLM")]
+    if not c.get("/api/guide/available").json()["available"]:
+        return rows + [("feedback and guide", [], "skipped (no LLM configured)")]
+
+    rows.append(("AI feedback", time_calls(
+        lambda i: c.post(f"/api/progress/entries/{entries[i]}/feedback", headers=auth).raise_for_status(), runs),
+        "real model"))
+    first_words, done = [], []
+    for _ in range(runs):
+        start, first = time.perf_counter(), None
+        with c.stream("POST", f"/api/guide/pathways/{pid}", headers=auth,
+                      json={"message": "What should I read for step 1?"}) as res:
+            res.raise_for_status()
+            for line in res.iter_lines():
+                if line.startswith("event: error"):
+                    raise RuntimeError("the guide failed")
+                if line.startswith("data: "):
+                    first = first or (time.perf_counter() - start) * 1000
+        first_words.append(first)
+        done.append((time.perf_counter() - start) * 1000)
+    return rows + [("guide, first words", first_words, "real model"),
+                   ("guide, done (links checked)", done, "real model")]
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="http://localhost:8000")
@@ -65,6 +102,8 @@ def main() -> None:
     pid = builds[-1][0]
     t = time_calls(lambda i: c.get(f"/api/pathways/{pid}").raise_for_status(), args.runs)
     rows.append(("GET  /api/pathways/{id}", t, ""))
+
+    rows += study(c, pid, auth, args.runs)
 
     try:
         _, first, done = build(c, "watercolour painting")
