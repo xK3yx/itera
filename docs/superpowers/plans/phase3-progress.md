@@ -1,6 +1,6 @@
 # Phase 3 progress
 
-Branch `phase3/progress-guide` (from `rebuild` at `1f27052`). Updated 2026-12-22, end of session B.
+Branch `phase3/progress-guide` (from `rebuild` at `1f27052`). Updated 2026-12-22, end of session C: stopped at the owner STOP, no PR yet.
 
 ## Done
 
@@ -19,15 +19,35 @@ Branch `phase3/progress-guide` (from `rebuild` at `1f27052`). Updated 2026-12-22
 
 Baseline before Task 1 was 349. No PR yet; the owner STOP is in Task 9.
 
-## Next: session C (Task 9)
+## Next: the owner's go / no-go
 
-- Start the throwaway database, then set `TEST_POSTGRES_URL` (the migration and concurrency tests drop its
-  `public` schema; without it they are skipped, CI has its own service).
-  `docker run -d --rm -e POSTGRES_PASSWORD=test -e POSTGRES_DB=itera_test -p 127.0.0.1:55439:5432 postgres:15-alpine`,
-  then `TEST_POSTGRES_URL=postgresql+asyncpg://postgres:test@127.0.0.1:55439/itera_test`.
-- An e2e database needs the course catalogue: migrations alone give a *generated* "Python" pathway instead of
-  CS50P. `python -m app.bootstrap` loads it, or call `run_migrations()` and `_sync()` from `app.bootstrap`.
-- The CI change has not run yet: the workflow only runs on pull requests and `main`.
+On go: PR `phase3/progress-guide` -> `rebuild`, `feat: recall, review box, journal and guide`, with the figures
+below. The CI change has not run yet: the workflow only runs on pull requests and `main`.
+
+To run the Postgres tests again:
+`docker run -d --rm -e POSTGRES_PASSWORD=test -e POSTGRES_DB=itera_test -p 127.0.0.1:55439:5432 postgres:15-alpine`,
+then `TEST_POSTGRES_URL=postgresql+asyncpg://postgres:test@127.0.0.1:55439/itera_test` (its `public` schema is dropped).
+
+## Session C (Task 9)
+
+443 backend tests pass with `TEST_POSTGRES_URL`. Commits after session B:
+
+| Commit | What |
+|---|---|
+| `58935e9` | The guide is told each step's resources and problem sets |
+| `4801059` | `llm_call_logs` keeps metrics only for feedback and guide calls; migration `l8m9n0o1p2q3` clears old rows |
+| `119cdc8` | Stored problem sets have `name`, not `title`: `58935e9` would have failed on any real pathway |
+| `10d107b` | The guide is told not to describe what is inside a problem set (the one gate fix round) |
+| `45f4c88` | `scripts/e2e_progress.py`, and recall, feedback and guide timings in `scripts/bench.py` |
+| `be644df` | Review: problem-set ticks moved to other sets when the link sweep dropped a dead one |
+| `b672c19` | Review: failed feedback and guide calls quoted the learner in server logs; `[url](url)` parsing |
+
+End-to-end on docker compose (fresh volume, real Groq, CS50P and a generated data analyst pathway): every gate
+passed, including the no-key run. Feedback median 0.5 s. Guide replies 0.3 to 1.1 s. Log rows with text: 0 of 29.
+Bench p50: recall save 57 ms, feedback 510 ms, guide 473 ms, generated pathway 26 s (one run).
+
+"I keep missing step 2, Conditionals": all seven replies with a fixed or unfixed prompt named only Problem Set 1,
+which is step 2's. Before `10d107b` both replies invented its exercises ("Mario", "Cash", "Credit").
 
 ## Where the plan was changed
 
@@ -85,7 +105,13 @@ do the "Pizza" problem set for conditionals, which is wrong. Only links and book
 
 ## Deferred
 
-- The guide is not told the pathway's own resources and problem sets, so it can name the wrong ones (above).
+- The guide can still describe what it cannot see: in the last run it said the data analyst's playlist
+  description has self-check questions. Only links and books are checked, not claims.
 - A reply is not saved if the learner disconnects while it streams.
 - With "include my notes" off, earlier replies that quoted notes are still sent as chat history.
-- `llm_call_logs` rows (guide and feedback) hold the learner's text and are not deleted with the pathway.
+- A second guide question sent while the first reply is still streaming gets the same order number as that
+  reply, so the saved conversation reads out of turn (review, minor).
+- Link checking has no size or total-time limit, and resolves DNS apart from the connection. The guide lets a
+  learner steer which URLs are fetched: fix before public hosting (review, minor).
+- Guide URLs are kept in `link_checks` and logged when they fail; one could carry words from the learner's
+  notes (review, minor).
