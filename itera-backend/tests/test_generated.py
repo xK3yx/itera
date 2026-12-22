@@ -38,6 +38,15 @@ class FakeLLM:
         return " ".join(m["content"] for m in self.calls[call][0])
 
 
+@pytest.fixture(autouse=True)
+def no_real_model(monkeypatch):
+    """Nothing here may reach a provider; a video is then chosen by ranking."""
+    async def unavailable(*args, **kwargs):
+        raise RuntimeError("no model in tests")
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", unavailable)
+
+
 @pytest.fixture
 def llm(monkeypatch):
     def install(*replies):
@@ -656,3 +665,84 @@ async def test_with_no_language_named_nothing_is_dropped(db_session, llm, monkey
     monkeypatch.setattr(generated, "find_youtube", _videos(*MIXED))
     draft, _ = await _build(db_session, {"text": "algorithms", "background": "I can cook"}, yt_key="key")
     assert len(draft.steps[0].videos) == len(MIXED)
+
+
+def _chooser(monkeypatch, *replies, outline_reply=None):
+    """Answers the video choices with `replies` in turn, the last one for good."""
+    asked = []
+
+    async def call(messages, **kwargs):
+        if kwargs["call_type"] == "pathway_outline":
+            return outline_reply
+        asked.append((" ".join(m["content"] for m in messages), kwargs))
+        reply = replies[min(len(asked), len(replies)) - 1]
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", call)
+    return asked
+
+
+@pytest.mark.parametrize("reply, shown", [
+    ({"video": 2}, ["b"]),
+    ({"video": 0}, []),
+    ({"video": 4}, ["a", "b", "c"]),
+    ({"video": "2"}, ["a", "b", "c"]),
+    ({"video": True}, ["a", "b", "c"]),
+    ({}, ["a", "b", "c"]),
+    (["b"], ["a", "b", "c"]),
+    (RuntimeError("rate limited"), ["a", "b", "c"]),
+])
+async def test_the_model_chooses_the_video(db_session, monkeypatch, reply, shown):
+    asked = _chooser(monkeypatch, reply)
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b", "c"))
+    async with _client() as client:
+        draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
+                                platforms=PLATFORMS, languages={"python"})
+    assert [v["title"] for v in draft.videos] == shown
+    assert len(asked) == 1
+    prompt, kwargs = asked[0]
+    for told in ("Washes", "Understand Washes", "one; two; three", "python", "1. a (channel: a)", "3. c (channel: c)"):
+        assert told in prompt
+    assert kwargs["temperature"] == 0 and kwargs["max_retries"] == 0
+
+
+async def test_a_dead_video_is_not_offered_and_no_results_ask_nothing(db_session, monkeypatch):
+    asked = _chooser(monkeypatch, {"video": 1})
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
+    async with _client(dead=["https://www.youtube.com/watch?v=a"]) as client:
+        draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
+                                platforms=PLATFORMS)
+    assert [v["title"] for v in draft.videos] == ["b"] and "1. b" in asked[0][0]
+    monkeypatch.setattr(generated, "find_youtube", _videos())
+    async with _client() as client:
+        await fill_step(_step("Glazes"), "watercolour", [], {}, client, db_session, "key", platforms=PLATFORMS)
+    assert len(asked) == 1
+
+
+async def test_a_slow_choice_falls_back_to_the_ranking(db_session, monkeypatch):
+    async def slow(*args, **kwargs):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", slow)
+    monkeypatch.setattr(generated, "CHOOSE_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
+    async with _client() as client:
+        draft = await asyncio.wait_for(fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
+                                                 platforms=PLATFORMS), 2)
+    assert [v["title"] for v in draft.videos] == ["a", "b"]
+
+
+async def test_a_video_is_used_again_only_when_the_model_picks_it_again(db_session, monkeypatch):
+    # The model picks the first for two steps, then none, then fails: ranking then skips the used one.
+    _chooser(monkeypatch, {"video": 1}, {"video": 1}, {"video": 0}, RuntimeError(), outline_reply=_outline())
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
+    monkeypatch.setattr(generated, "FILL_AT_ONCE", 1)
+
+    async def no_books(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(generated, "find_books", no_books)
+    draft, _ = await _build(db_session, {"text": "watercolour"}, yt_key="key")
+    assert _shown(draft)[:4] == [["a"], ["a"], [], ["b"]]

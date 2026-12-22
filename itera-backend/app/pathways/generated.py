@@ -30,6 +30,7 @@ ATTEMPTS = 2
 FILL_AT_ONCE = 3
 VIDEO_TIMEOUT_S = 5.0  # a video is optional; the first step must appear within 10 s
 VIDEOS_KEPT = 5  # per search, so later steps have one that no earlier step used
+CHOOSE_TIMEOUT_S = 4.0  # like the search, the choice must not hold the first step
 TASK_MAX = 160
 
 # languages_in() needs "C programming"; these are the other ways a step title teaches C.
@@ -243,6 +244,37 @@ async def _video(title: str, skill: str, client, db, yt_key: str, lock) -> list[
     return found
 
 
+_CHOOSE = (
+    "You choose a video for one study step, from its title, goal and key points. You are given only each video's "
+    "title and channel. Pick the one that teaches this step's topic to this learner. Music, another subject, or "
+    "a video that only shares a word with the step does not fit. If none fits, answer 0. "
+    'Reply with JSON only: {"video": number}'
+)
+
+
+async def _choose_video(step: dict, languages: set[str], videos: list[dict]) -> list[dict]:
+    """The model's pick, or none. The ranked list as it came when the model can't say."""
+    if not videos:
+        return videos
+    lines = [f"Step: {step['title']}", f"Goal: {step['goal']}", f"Key points: {'; '.join(step['key_points'])}"]
+    if languages:
+        lines.append(f"The learner's programming language: {', '.join(sorted(languages))}")
+    lines += ["Videos:", *(f"{n}. {v['title']} (channel: {v.get('channel') or 'unknown'})"
+                           for n, v in enumerate(videos, 1))]
+    try:
+        reply = await asyncio.wait_for(tracked_llm_call_with_json_retry(
+            [{"role": "system", "content": _CHOOSE}, {"role": "user", "content": "\n".join(lines)}],
+            call_type="video_choice", temperature=0, max_tokens=300, max_retries=0,
+        ), CHOOSE_TIMEOUT_S)
+        number = reply["video"]
+    except Exception as e:  # noqa: BLE001 - the ranking still stands
+        logger.warning("[Generated] video choice failed for '%s': %s", step["title"], type(e).__name__)
+        return videos
+    if type(number) is not int or not 0 <= number <= len(videos):
+        return videos
+    return videos[number - 1:number] if number else []
+
+
 async def fill_step(
     step: dict,
     skill: str,
@@ -284,6 +316,8 @@ async def fill_step(
     async with lock:
         await db.commit()
 
+    videos = await _choose_video(step, languages, [v for v in videos if alive[v["url"]]])
+
     resources = [r for r in resources if alive[r["url"]]]
     resources += [p for p in practice if alive[p["url"]]]
     return StepDraft(
@@ -291,7 +325,7 @@ async def fill_step(
         resources=resources, problem_sets=[s for s in problem_sets if alive[s["url"]]],
         task=step.get("task", ""),
         videos=[{"kind": "video", "title": v["title"], "url": v["url"], "source": v.get("channel") or "YouTube"}
-                for v in videos if alive[v["url"]]],
+                for v in videos],
     )
 
 
