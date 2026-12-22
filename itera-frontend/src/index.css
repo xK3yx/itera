@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 
 /* Token values. Components use the names (bg-surface, text-ink), so every screen gets both themes. */
+/* The print view is light whatever the app's theme: it is what the paper will look like. */
+:root:has(.print-doc),
 [data-theme=light] {
   --rail: #1d3a8a;
   --rail-hover: #132a66;
@@ -239,5 +241,27 @@
   }
   .flip-back {
     z-index: 1;
+  }
+}
+
+/* Black on white, on the page and on paper. No @page size, so A4 and Letter both work. */
+:root:has(.print-doc) {
+  color-scheme: light !important; /* the theme sets it inline */
+  --ground: #ffffff;
+  --ink: #000000;
+  --muted: #000000;
+  --link: #000000;
+  --link-hover: #000000;
+}
+@page {
+  margin: 15mm;
+}
+@media print {
+  .print-doc h2,
+  .print-doc h3 {
+    break-after: avoid;
+  }
+  .print-doc li {
+    break-inside: avoid;
   }
 }
