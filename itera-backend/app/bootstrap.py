@@ -82,7 +82,8 @@ def _wait() -> None:
 def _serve() -> None:
     import uvicorn
 
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000)
+    # proxy_headers off: the visitor's address is read in app.client_address, by PROXY_HOPS.
+    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, proxy_headers=False)
 
 
 def main() -> None:

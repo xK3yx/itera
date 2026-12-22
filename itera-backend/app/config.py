@@ -63,6 +63,9 @@ class Settings(BaseSettings):
     daily_guide_questions: int = Field(default=20, ge=1)
     daily_recall_feedback: int = Field(default=20, ge=1)
 
+    # Trusted proxies in front of the API, for the visitor's address. 1 behind our own nginx (compose sets it).
+    proxy_hops: int = Field(default=0, ge=0)
+
     # JWT
     jwt_secret_key: str
     jwt_algorithm: str = "HS256"

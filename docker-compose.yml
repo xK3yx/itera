@@ -22,8 +22,11 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-itera_user}:${POSTGRES_PASSWORD:-change-me}@db:5432/${POSTGRES_DB:-itera_db}
       ITERA_STATE_DIR: /app/state
+      # One proxy, the web container's nginx. Add one for each proxy you put in front of it.
+      PROXY_HOPS: ${PROXY_HOPS:-1}
     ports:
-      - "${API_PORT:-8000}:8000"
+      # This computer only: visitors come through the web container, so they can't fake their address.
+      - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       # Generated secrets live here so they survive restarts.
       - api_state:/app/state
