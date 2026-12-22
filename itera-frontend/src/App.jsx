@@ -12,6 +12,8 @@ import Shell from './ui/Shell'
 
 // Loaded when first opened: a first visit needs none of them.
 const RecallPage = lazy(() => import('./features/recall/RecallPage'))
+const ReviewPage = lazy(() => import('./features/recall/ReviewPage'))
+const JournalPage = lazy(() => import('./features/journal/JournalPage'))
 
 // Screens of later sessions.
 function NotBuiltYet({ title }) {
@@ -55,8 +57,8 @@ export default function App() {
           <Route path="/p/:pid/step/:n/recall" element={<RecallPage />} />
           <Route path="/p/:pid/print" element={<NotBuiltYet title="Print" />} />
           <Route path="/pathways" element={<MyPathwaysPage />} />
-          <Route path="/review" element={<NotBuiltYet title="Review box" />} />
-          <Route path="/journal" element={<NotBuiltYet title="Journal" />} />
+          <Route path="/review" element={<ReviewPage />} />
+          <Route path="/journal" element={<JournalPage />} />
           <Route path="*" element={<NotBuiltYet title="Not here" />} />
         </Routes>
       </Suspense>

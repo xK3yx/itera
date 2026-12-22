@@ -105,7 +105,9 @@ JOURNAL_FIELDS = ("id", "created_at", "pathway_id", "step_position", "step_title
 
 async def journal(db: AsyncSession, user: User, pid: str | None, before: datetime | None, limit: int) -> dict:
     """The user's entries, newest first, grouped by UTC month. `before` asks for the next page."""
-    query = (select(RecallEntry, Pathway.title).join(Pathway, Pathway.id == RecallEntry.pathway_id)
+    query = (select(RecallEntry, Pathway.title, PathwayStep.key_points)
+             .join(Pathway, Pathway.id == RecallEntry.pathway_id)
+             .outerjoin(PathwayStep, PathwayStep.id == RecallEntry.step_id)
              .where(RecallEntry.user_id == user.id))
     if pid:
         query = query.where(RecallEntry.pathway_id == pid)
@@ -115,11 +117,12 @@ async def journal(db: AsyncSession, user: User, pid: str | None, before: datetim
     rows = (await db.execute(query.order_by(RecallEntry.created_at.desc()).limit(limit + 1))).all()
 
     months: list[dict] = []
-    for entry, title in rows[:limit]:
+    for entry, title, key_points in rows[:limit]:
         month = entry.created_at.strftime("%Y-%m")
         if not months or months[-1]["month"] != month:
             months.append({"month": month, "entries": []})
-        months[-1]["entries"].append({name: getattr(entry, name) for name in JOURNAL_FIELDS} | {"pathway_title": title})
+        months[-1]["entries"].append({name: getattr(entry, name) for name in JOURNAL_FIELDS}
+                                    | {"pathway_title": title, "key_points": key_points or []})
     return {"months": months, "next_before": rows[limit - 1][0].created_at if len(rows) > limit else None}
 
 
@@ -147,7 +150,7 @@ async def due_cards(db: AsyncSession, user: User, now: datetime, limit: int, by:
     )).all()
     due = [{
         "pathway_id": card.pathway_id, "pathway_title": title, "step_id": card.step_id, "step_title": step.title,
-        "key_points": step.key_points, "box": card.box, "due_at": card.due_at,
+        "key_points": step.key_points, "problem_sets": step.problem_sets, "box": card.box, "due_at": card.due_at,
     } for card, title, step in rows]
     counts = {box: (cards, waiting) for box, cards, waiting in await db.execute(
         scheduled(ReviewCard.box, func.count(), func.count().filter(ReviewCard.due_at <= cutoff))

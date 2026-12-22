@@ -29,3 +29,5 @@ export function onDay(iso, now = new Date()) {
 export const monthLabel = (iso) => format(new Date(iso), { month: 'long', year: 'numeric' })
 
 export const hoursLabel = (hours) => `about ${Math.round(hours * 10) / 10} h`
+
+export const dateLabel = (iso) => format(new Date(iso), { day: 'numeric', month: 'long', year: 'numeric' })

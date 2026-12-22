@@ -40,7 +40,7 @@ const TITLE = 'text-[1.5rem] font-bold focus:outline-none'
 const BODY = 'ruled flex-1 px-4 pb-[34px] wide:px-7'
 const FOOTER = 'border-t border-line px-4 py-4 wide:px-7'
 
-export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel = 'Next card' }) {
+export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel = 'Next card', focusOnOpen = false }) {
   const id = useId()
   const draftKey = `itera-draft:${step.id}`
   const [draft, setDraft] = useState(() => ({ text: '', built: '', ...read(draftKey, {}) }))
@@ -82,6 +82,10 @@ export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel
     mutationFn: () => api(`/api/progress/entries/${saved.entry.id}/feedback`, { method: 'POST' }),
   })
 
+  // Pressing Next or Skip replaces the card, so the new one takes the focus.
+  useEffect(() => {
+    if (focusOnOpen) frontTitle.current.focus()
+  }, [focusOnOpen])
   useEffect(() => {
     if (turned) (side === 'back' ? backTitle : frontTitle).current.focus()
   }, [side, turned])

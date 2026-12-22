@@ -18,7 +18,7 @@ export default function KeyPoints({ points, feedback }) {
               </li>
             ))}
           </ul>
-          {feedback.advice && <p className="mt-[34px]">{feedback.advice}</p>}
+          {feedback.advice && <p className="mt-3 in-[.ruled]:mt-[34px]">{feedback.advice}</p>}
           <p className="text-muted">AI feedback, based only on this step's key points.</p>
         </>
       ) : (
