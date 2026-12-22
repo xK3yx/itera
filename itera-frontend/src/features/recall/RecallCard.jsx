@@ -62,12 +62,12 @@ export default function RecallCard({ step, pathwayId, onSaved, onNext, nextLabel
         method: 'POST',
         body: { text: draft.text.trim(), built: draft.built.trim() || undefined, mark: chosen },
       }),
-    onSuccess: () => {
+    onSuccess: (_, chosen) => {
       remove(draftKey)
       for (const key of [['review'], ['pathway', pathwayId], ['pathways'], ['journal']]) {
         queryClient.invalidateQueries({ queryKey: key })
       }
-      onSaved?.()
+      onSaved?.(chosen)
     },
     onSettled: () => (sending.current = false),
   })

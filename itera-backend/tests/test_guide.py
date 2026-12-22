@@ -189,20 +189,21 @@ async def test_the_model_knows_the_learner_but_not_their_notes(client, db_sessio
     alice, _ = await seed(db_session, client)
     await events(client, alice)
     for expected in ("career switcher", "5 hours a week", "Loops", "learn loops", "Missed: Loops twice",
-                     "Partly: Functions", "Files [current]"):
+                     "Partly: Functions", "Loops [current"):
         assert expected in model.prompt
     assert "note about" not in model.prompt and "loops note" not in model.prompt
 
 
 async def test_the_model_is_given_the_pathways_own_material(client, db_session, model):
-    """In full for the step they are on and the ones they missed, by title for the rest."""
+    """In full for the step they are on and the ones they missed, by title for the rest. Loops, only ever
+    missed, is both."""
     alice, _ = await seed(db_session, client)
     await events(client, alice, "I keep missing Loops. What should I read?")
-    for step in ("Loops", "Files"):  # missed, current
-        for expected in (f"{step} lecture", f"{step} set", page(step, "lecture"), page(step, "set")):
-            assert expected in model.prompt
-    assert "Functions lecture" in model.prompt and "Functions set" in model.prompt
-    assert page("Functions", "lecture") not in model.prompt and page("Functions", "set") not in model.prompt
+    for expected in ("Loops lecture", "Loops set", page("Loops", "lecture"), page("Loops", "set")):
+        assert expected in model.prompt
+    for step in ("Functions", "Files"):  # recalled, not started
+        assert f"{step} lecture" in model.prompt and f"{step} set" in model.prompt
+        assert page(step, "lecture") not in model.prompt and page(step, "set") not in model.prompt
     # each step's material sits under that step
     loops = model.prompt.split("2. Loops")[1].split("3. Files")[0]
     assert "Loops set" in loops and "Files set" not in loops and "Functions set" not in loops

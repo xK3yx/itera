@@ -62,9 +62,21 @@ describe('a review session', () => {
     await user.click(button('Finish'))
 
     expect(await screen.findByRole('heading', { name: 'Done for today' })).toHaveFocus()
-    expect(screen.getByText('3 cards recalled.')).toBeInTheDocument()
+    expect(screen.getByText('3 cards reviewed: 2 recalled, 1 missed.')).toBeInTheDocument()
     expect(await screen.findByText(/Next card due .*25 December\./)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Review the next/ })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['Partly', '1 card reviewed: 1 recalled.'],
+    ['Missed', '1 card reviewed: 1 missed.'],
+  ])('leaves out a part that is zero (%s)', async (mark, line) => {
+    serve([due([card(1)])])
+    const { user } = renderApp('/review')
+    await question(1)
+    await recall(user, mark)
+    await user.click(button('Finish'))
+    expect(await screen.findByText(line)).toBeInTheDocument()
   })
 
   it("shows the card's task or problem sets under what was built", async () => {

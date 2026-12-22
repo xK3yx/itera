@@ -269,6 +269,10 @@ async def test_the_list_counts_what_this_learner_recalled(env):
                                     json={"text": "what I know", "mark": "got"}, headers=alice)
         assert res.status_code == 201, res.text
 
+    missed = await env.client.post(f"/api/progress/pathways/{pid}/steps/{steps[2]}/recall",
+                                   json={"text": "no idea", "mark": "missed"}, headers=alice)
+    assert missed.status_code == 201, missed.text  # in the review box, but not in the count
+
     now = datetime.now(timezone.utc)
     async with env.factory() as db:
         ids = {u.username: u.id for u in (await db.execute(select(User))).scalars()}

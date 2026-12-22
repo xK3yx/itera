@@ -82,6 +82,20 @@ async def test_first_got_it(client, db_session):
                               "due_at": None, "learned_at": None, "checks": []}
 
 
+async def test_a_missed_card_is_not_a_recalled_one(client, db_session):
+    alice, _, ids = await seed(db_session, client)
+    assert (await recall(client, ids[0], alice, mark="missed")).json()["step_state"] == "current"
+    states = (await progress(client, alice))["steps"]
+    assert [states[i]["state"] for i in ids] == ["current", "not_started", "not_started"]
+    assert (states[ids[0]]["entries"], states[ids[0]]["last_mark"], states[ids[0]]["box"]) == (1, "missed", 1)
+
+    # Missed on a later step: still not recalled, and only the first such step is current.
+    assert (await recall(client, ids[1], alice, mark="missed")).json()["step_state"] == "not_started"
+    # Once it has one Got it or Partly it stays recalled, whatever comes after.
+    assert (await recall(client, ids[0], alice, mark="partly")).json()["step_state"] == "recalled"
+    assert (await recall(client, ids[0], alice, mark="missed")).json()["step_state"] == "recalled"
+
+
 async def test_two_recalls_the_same_day_are_both_saved_and_both_move_the_card(client, db_session):
     alice, _, ids = await seed(db_session, client)
     await recall(client, ids[0], alice)

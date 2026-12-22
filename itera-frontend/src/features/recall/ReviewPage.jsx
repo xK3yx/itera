@@ -23,6 +23,17 @@ const useDue = (key, limit) =>
 const cards = (n) => `${n} ${n === 1 ? 'card' : 'cards'}`
 const nextCard = (iso) => `Next card due ${onDay(iso)}.`
 
+// "3 cards reviewed: 2 recalled, 1 missed." A card marked Missed was not recalled.
+function summary(marks) {
+  const missed = marks.filter((mark) => mark === 'missed').length
+  const parts = [
+    [marks.length - missed, 'recalled'],
+    [missed, 'missed'],
+  ]
+  const said = parts.filter(([n]) => n).map(([n, word]) => `${n} ${word}`)
+  return `${cards(marks.length)} reviewed: ${said.join(', ')}.`
+}
+
 function Loading({ query }) {
   if (query.error) {
     return (
@@ -41,7 +52,7 @@ function Loading({ query }) {
   )
 }
 
-function Finished({ round, recalled, onAgain }) {
+function Finished({ round, marks, onAgain }) {
   const heading = useRef(null)
   const query = useDue([round, 'after'], 1) // what is left, and when the next card comes
   useEffect(() => heading.current.focus(), [])
@@ -51,7 +62,7 @@ function Finished({ round, recalled, onAgain }) {
       <h2 ref={heading} tabIndex={-1} className="text-2xl font-bold focus:outline-none">
         Done for today
       </h2>
-      <p className="mt-2">{cards(recalled)} recalled.</p>
+      <p className="mt-2">{summary(marks)}</p>
       {!after && <Loading query={query} />}
       {after?.next_due_at && <p>{nextCard(after.next_due_at)}</p>}
       {after?.total_due > 0 && (
@@ -65,12 +76,12 @@ function Finished({ round, recalled, onAgain }) {
 
 function Session({ due, round, onAgain }) {
   const [queue, setQueue] = useState(due)
-  const [recalled, setRecalled] = useState(0)
+  const [marks, setMarks] = useState([])
   const [saved, setSaved] = useState(false) // the card on screen
   const [moved, setMoved] = useState(false)
   const card = queue[0]
 
-  if (!card) return <Finished round={round} recalled={recalled} onAgain={onAgain} />
+  if (!card) return <Finished round={round} marks={marks} onAgain={onAgain} />
 
   const move = (next) => {
     setQueue(next)
@@ -89,9 +100,9 @@ function Session({ due, round, onAgain }) {
         pathwayId={card.pathway_id}
         focusOnOpen={moved}
         nextLabel={queue.length > 1 ? 'Next card' : 'Finish'}
-        onSaved={() => {
+        onSaved={(mark) => {
           setSaved(true)
-          setRecalled((n) => n + 1)
+          setMarks((all) => [...all, mark])
         }}
         onNext={() => move(queue.slice(1))}
       />

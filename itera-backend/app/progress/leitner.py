@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 MARKS = ("got", "partly", "missed")
+# A step counts as recalled once it has an entry with one of these. A miss alone doesn't count.
+RECALLED_MARKS = ("got", "partly")
 INTERVALS = {1: timedelta(days=1), 2: timedelta(days=3), 3: timedelta(days=7), 4: timedelta(days=30)}
 LAST_BOX = max(INTERVALS)
 
@@ -39,9 +41,9 @@ def first_recall(mark: str, now: datetime) -> CardState:
     return apply_mark(CardState(1, None, None), mark, now)
 
 
-def step_state(has_entries: bool, learned: bool, is_current: bool) -> str:
+def step_state(recalled: bool, learned: bool, is_current: bool) -> str:
     if learned:
         return "learned"
-    if has_entries:
+    if recalled:
         return "recalled"
     return "current" if is_current else "not_started"

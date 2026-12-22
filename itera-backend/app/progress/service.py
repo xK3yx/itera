@@ -11,7 +11,7 @@ from app.models.pathway import Pathway, PathwayStep
 from app.models.progress import RecallEntry, ReviewCard, StepCheck
 from app.models.user import User
 from app.pathways.service import get_pathway
-from app.progress.leitner import INTERVALS, CardState, apply_mark, step_state
+from app.progress.leitner import INTERVALS, RECALLED_MARKS, CardState, apply_mark, step_state
 
 ENTRY_FIELDS = ("id", "pathway_id", "step_id", "step_position", "step_title", "text", "built", "mark", "feedback",
                 "created_at")
@@ -67,7 +67,7 @@ async def record_recall(
 
 
 async def step_states(db: AsyncSession, pathway: Pathway, user: User) -> dict[str, dict]:
-    """Keyed by step id. The current step is the first one with no entries."""
+    """Keyed by step id. The current step is the first one not yet recalled."""
     def mine(model):
         return select(model).where(model.user_id == user.id, model.pathway_id == pathway.id)
 
@@ -81,10 +81,11 @@ async def step_states(db: AsyncSession, pathway: Pathway, user: User) -> dict[st
     for step in sorted(pathway.steps, key=lambda s: s.position):
         key = str(step.id)
         entries, card = marks.get(key, []), cards.get(key)
-        is_current = not entries and not current_taken
+        recalled = any(mark in RECALLED_MARKS for mark in entries)
+        is_current = not recalled and not current_taken
         current_taken = current_taken or is_current
         states[key] = {
-            "state": step_state(bool(entries), bool(card and card.learned_at), is_current),
+            "state": step_state(recalled, bool(card and card.learned_at), is_current),
             "entries": len(entries),
             "last_mark": entries[-1] if entries else None,
             "box": card.box if card else None,
@@ -172,7 +173,7 @@ async def pathway_totals(db: AsyncSession, user: User, now: datetime) -> dict[st
 
     for pid, steps in await db.execute(
         select(RecallEntry.pathway_id, func.count(RecallEntry.step_id.distinct()))
-        .where(RecallEntry.user_id == user.id).group_by(RecallEntry.pathway_id)
+        .where(RecallEntry.user_id == user.id, RecallEntry.mark.in_(RECALLED_MARKS)).group_by(RecallEntry.pathway_id)
     ):
         row(pid)["recalled"] = steps
     for pid, learned, due in await db.execute(
