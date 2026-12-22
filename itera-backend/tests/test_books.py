@@ -57,7 +57,11 @@ async def test_confirmed_book_has_a_url(db_session):
     _doc(9, "The Invented Python Grimoire", "Somebody Else"),
 ])
 async def test_unconfirmed_book_is_dropped(db_session, doc):
-    async with _client(lambda r: httpx.Response(200, json={"docs": [doc] if doc else []})) as client:
+    def confirming_only(request):
+        found = doc and "author" in request.url.params
+        return httpx.Response(200, json={"docs": [doc] if found else []})
+
+    async with _client(confirming_only) as client:
         found = await find_books("python", [], client, db_session, _propose("The Invented Python Grimoire"))
     assert found == []
 
@@ -83,7 +87,7 @@ async def test_second_call_is_served_from_the_cache(db_session):
 
 
 async def test_stale_cache_is_refreshed(db_session):
-    db_session.add(BookCache(skill_key="python", books=[], cached_at=datetime.now(timezone.utc) - timedelta(days=31)))
+    db_session.add(BookCache(skill_key="v2:python", books=[], cached_at=datetime.now(timezone.utc) - timedelta(days=31)))
     await db_session.commit()
     async with _client() as client:
         assert await find_books("python", READINGS, client, db_session, None)
@@ -97,7 +101,7 @@ async def test_stale_cache_is_refreshed(db_session):
 async def test_open_library_down_gives_no_books_and_caches_nothing(db_session, handler):
     async with _client(handler) as client:
         assert await find_books("python", READINGS, client, db_session, None) == []
-    assert await db_session.get(BookCache, "python") is None
+    assert await db_session.get(BookCache, "v2:python") is None
 
 
 async def test_failing_proposer_still_returns_readings(db_session):
@@ -107,7 +111,7 @@ async def test_failing_proposer_still_returns_readings(db_session):
     async with _client() as client:
         found = await find_books("python", READINGS, client, db_session, broken)
     assert len(found) == 1
-    assert await db_session.get(BookCache, "python") is None
+    assert await db_session.get(BookCache, "v2:python") is None
 
 
 async def test_llm_propose_books_keeps_six_complete_pairs(monkeypatch):
@@ -117,3 +121,100 @@ async def test_llm_propose_books_keeps_six_complete_pairs(monkeypatch):
 
     monkeypatch.setattr(books, "tracked_llm_call_with_json_retry", fake)
     assert [b["title"] for b in await llm_propose_books("python")] == [f"T{i}" for i in range(6)]
+
+
+@pytest.mark.parametrize("proposed", [
+    "Understanding Exposure: How to Shoot Great Photographs",
+    "Understanding Exposure - Fourth Edition",
+])
+async def test_a_subtitle_is_left_out_of_the_search(db_session, proposed):
+    asked = []
+
+    def handler(request):
+        asked.append(request.url.params.get("title"))
+        doc = _doc(7, "Understanding exposure", "Bryan Peterson")
+        return httpx.Response(200, json={"docs": [doc] if "author" in request.url.params else []})
+
+    async def propose(skill):
+        return [{"title": proposed, "author": "Bryan Peterson"}]
+
+    async with _client(handler) as client:
+        found = await find_books("photography", [], client, db_session, propose)
+    assert asked[0] == "Understanding Exposure"
+    assert [b["title"] for b in found] == ["Understanding exposure"]
+
+
+def _shelf(*docs, seen=None):
+    """Confirms the AI's books by title; answers the skill's title search with `docs`."""
+    def handler(request):
+        if "author" in request.url.params:
+            return _library(request)
+        if seen is not None:
+            seen.append(dict(request.url.params))
+        return httpx.Response(200, json={"docs": list(docs)})
+
+    return _client(handler)
+
+
+PORTRAITS = [
+    _doc(11, "Studio portrait photography", "Jonathan Hilton"),
+    _doc(12, "Landscape photography", "Someone Else"),  # "portrait" is missing
+    _doc(13, "Lighting for portrait photography", "Steve Bavister"),
+    _doc(14, "Studio Portrait Photography", "Jonathan Hilton"),  # a second record of the same book
+    {"key": "/works/OL15W", "title": "Portrait photography"},  # no author
+    _doc(16, "Portraits and photography: a manual", "Erin Manning"),
+    _doc(17, "Techniques of portrait photography", "Bill Hurter"),
+    _doc(18, "The book of portrait photography", "Jorge Lewinski"),
+]
+
+
+async def test_too_few_confirmed_books_are_topped_up_from_a_title_search(db_session):
+    seen = []
+    async with _shelf(*PORTRAITS, seen=seen) as client:
+        found = await find_books("portrait photography", [], client, db_session, _propose("Fluent Python"))
+    assert [b["work_key"] for b in found] == ["/works/OL2W", "/works/OL11W", "/works/OL13W", "/works/OL16W"]
+    assert seen[0]["title"] == "portrait photography"
+    assert (seen[0]["language"], seen[0]["sort"]) == ("eng", "readinglog")
+
+
+async def test_two_confirmed_books_need_no_title_search(db_session):
+    seen = []
+    async with _shelf(*PORTRAITS, seen=seen) as client:
+        found = await find_books("python", [], client, db_session, _propose("Fluent Python", "Effective Python"))
+    assert len(found) == 2 and seen == []
+
+
+async def test_a_failed_title_search_is_not_cached(db_session):
+    def handler(request):
+        return _library(request) if "author" in request.url.params else httpx.Response(503)
+
+    async with _client(handler) as client:
+        found = await find_books("python", [], client, db_session, _propose("Fluent Python"))
+    assert [b["title"] for b in found] == ["Fluent Python"]
+    assert await db_session.get(BookCache, "v2:python") is None
+
+
+@pytest.mark.parametrize("key, hours, looked_up_again", [
+    ("v2:python", 23, False),
+    ("v2:python", 25, True),
+    ("python", 1, True),  # an empty result saved by the old lookup
+])
+async def test_an_empty_result_is_kept_for_a_day(db_session, key, hours, looked_up_again):
+    when = datetime.now(timezone.utc) - timedelta(hours=hours)
+    db_session.add(BookCache(skill_key=key, books=[], cached_at=when))
+    await db_session.commit()
+    async with _client() as client:
+        found = await find_books("python", READINGS, client, db_session, None)
+    assert bool(found) is looked_up_again
+
+
+async def test_the_ai_is_asked_for_main_titles_of_widely_known_books(monkeypatch):
+    prompts = []
+
+    async def fake(messages, **kwargs):
+        prompts.append(messages[0]["content"])
+        return {"books": []}
+
+    monkeypatch.setattr(books, "tracked_llm_call_with_json_retry", fake)
+    await llm_propose_books("python")
+    assert "without subtitles" in prompts[0] and "widely known" in prompts[0]
