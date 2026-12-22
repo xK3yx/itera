@@ -580,7 +580,7 @@ async def test_a_long_task_is_cut_at_a_word(llm):
 
 async def test_the_prompt_asks_for_a_safe_task_with_what_they_have(llm):
     fake = llm(_outline())
-    await outline("nursing", {"text": "nursing"})
+    await outline("cooking", {"text": "cooking"})
     prompt = fake.text()
     assert '"task"' in prompt and "160" in prompt and "at home" in prompt
     assert "unsafe" in prompt and "observation" in prompt
@@ -597,3 +597,20 @@ async def test_a_video_about_the_step_is_preferred_to_one_that_only_names_the_sk
                                 "key", platforms=PLATFORMS)
     assert [v["title"] for v in draft.videos] == [
         "Watercolour landscapes step by step", "Chinese painting for beginners", "Watercolour painting"]
+
+
+@pytest.mark.parametrize("skill", ["nursing", "become a doctor", "electrician", "physiotherapy", "house wiring"])
+async def test_a_skill_with_a_formal_route_only_gets_paper_tasks(llm, skill):
+    fake = llm(_outline())
+    await outline(skill, {"text": skill})
+    prompt = fake.text().lower()
+    assert "reading, observation or paper" in prompt
+    assert "measure or treat a body" in prompt and "wiring" in prompt and "simulated" in prompt
+    assert "do at home with what they have" not in prompt  # the hands-on wording is not sent at all
+
+
+async def test_other_skills_keep_hands_on_tasks(llm):
+    fake = llm(_outline())
+    await outline("watercolour", {"text": "watercolour"})
+    prompt = fake.text().lower()
+    assert "do at home with what they have" in prompt and "simulated" not in prompt
