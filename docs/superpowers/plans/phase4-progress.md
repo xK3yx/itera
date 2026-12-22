@@ -1,6 +1,6 @@
 # Phase 4 progress
 
-Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session E2. The owner approved the look and sessions B2, C and E1. No PR.
+Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session E3. The owner approved the look and sessions B2, C and E1. No PR.
 
 ## Done
 
@@ -126,11 +126,95 @@ Median first card 5.6 s (target under 10 s).
 README followed in a fresh clone with both keys empty (project `itera-readme`, ports 8090 and 8010, removed
 afterwards): Python built, sign-up and one recall worked.
 
+## Session E3 (2026-12-22): fixes from the owner's test
+
+| Fix | Commit |
+|---|---|
+| a. A guide table shows as stacked rows; no angle brackets on links; the prompt forbids tables | `94f070c` |
+| b. A video or book that names only other languages than the learner's is dropped | `0b05c7c` |
+| c. The model chooses each step's video, or none | `9675edd` |
+| d. The outline prompt asks for the core topics | `9d087ab` |
+| e. A practice site no longer hides the hands-on task | `50f53c4` |
+| f. A listed key point needs most of its items (**prompt only; fails on the real example**) | `5039e7e` |
+| g. A first Partly or Missed "Goes in the 1-day box" | `e0343a3` |
+| h. My pathways counts cards due by the end of the day | `ce749b2` |
+
+550 backend tests pass (with `TEST_POSTGRES_URL`, none skipped), 272 frontend, lint and build clean, initial
+JS 102.3 KB gzipped, six end-to-end tests pass (on 20b).
+
+**Model used for the checks.** The key's limit for `openai/gpt-oss-120b` (100 requests a day) ran out after
+three calls, so the checks below ran on `openai/gpt-oss-20b`, set for the test run only. Nothing from checks 3,
+4 and 5 is verified on the configured model.
+
+### Check 2: video choice on cached results (20b)
+
+| Step | Old video | New video |
+|---|---|---|
+| Public speaking 1 | Public Speaking 101 | same |
+| 2 | Develop Communication... (playlist) | Learn Public Speaking |
+| 3 | Learn Public Speaking | Public Speaking 101 |
+| 4 | Presentation Background Music | Public Speaking 101 |
+| 5 | Master the Art of Public Speaking (Simerjeet Singh) | same |
+| 6 | Self-paced course: public speaking anxiety | same |
+| 7 | Public speaking | What to say - speaking skills practice |
+| Excel 1 | Excel for Business & Finance | MS-Excel |
+| 2 | MS-Excel | same |
+| 3 | Microsoft Excel Tutorial Videos | same |
+| 4 | Excel Full Course 2025 | Automated Inventory System in Excel |
+| 5 | Financial Modeling step by step | Excel for Finance and Accounting |
+| 6 | Financial Reporting with Power BI | Excel Full Course 2025 |
+| 7 | Excel VBA Macro Automation | same |
+| 8 | FREE Excel Course | none |
+| UX 1 | Foundations of UX Design by Google | same |
+| 2 | User Research Methods | UX Research & User-Centered Design |
+| 3 to 6 | IA, Interaction Design, Low Fidelity Prototype, Usability Testing | same |
+| 7 | none | none (no cached results) |
+| 8 | Presentation Design as a Career | Make A Professional Graphic Design Portfolio |
+| DSA 1 | MIT 6.0002 (data science) | **same, still wrong** |
+| 2 | Big O Notation | same |
+| 3 | Data Structures and Algorithms (Bro Code) | DSA with Python |
+| 4 | Complete C++ DSA Course | none |
+| 5 | Sorting in data structure | Sorting Algorithms |
+| 6 | Data Structure & Algorithms Course | same |
+| 7 | Complete Tree Data Structure Course | Tree Data Structure |
+| 8 | Graph (GeeksforGeeks) | same |
+
+One tuning round for DSA step 1 did not change the pick, so it was not kept.
+
+### Check 3: outlines without videos (20b)
+
+- **Data structures and algorithms** (56 of 64 h): Arrays and Linked Lists; Stacks, Queues, and Deques; **Hash
+  Tables and Dictionaries (step 3)**; Trees and Binary Search Trees; Sorting Algorithms; Graph Representation
+  and Traversal. No step for searching or recursion.
+- **Portrait photography:** Fundamentals of Light; Camera Settings Basics; Composition & Framing; Lens Choice &
+  Focal Length; Post-Processing Basics; Portrait Session Planning.
+- **Bookkeeping:** Fundamentals of Accounting; Chart of Accounts & Account Types; Recording Transactions; Bank
+  Reconciliation; Financial Statements Preparation; Internal Controls & Closing Process.
+
+### Checks 4 and 5 (20b)
+
+- Guide, asked twice: no tables, pipes or angle brackets, no sideways scroll on desktop or phone. Screenshots:
+  `Desktop\itera-phase4\session-e3`.
+- Recall example (O(n) and O(n^2) only): the complexity-classes point came back **covered**. A clearer counting
+  rule did not change it, so it was not kept.
+- Public speaking, one build: first card 7.4 s, ready 14.3 s, 8 video choices all answered (0.3 to 0.7 s),
+  step 7 without a video.
+
 ## Next
 
 - Owner STOP. On go: PR `phase4/frontend` into `rebuild`, titled `feat: index-card frontend`.
 
 ## Open, for the owner
+
+- **Each AI-written step now costs one more model request.** A build is about 10 requests, so 100 a day is
+  about 9 AI pathways, fewer with the guide and feedback.
+- **Fix f needs more than a prompt.** One option: the model reports the items of a listed point and which the
+  learner gave, and the code decides.
+- **DSA step 1 still gets a data science course.**
+- **The guide writes maths as `\(O(n)\)`**, which shows raw, and its replies run well past 200 words.
+- **Videos are filtered by language, not searched by it**, so a step can end up with none. SQL counts as a
+  language: "I know SQL" drops a video that names only Python.
+- **A covered point with a missing item shows praise**, not the missing item (a full answer gets no advice).
 
 - Pathways built before a prompt fix keep their old tasks (a nursing one asks for your own vital signs).
 - The YouTube search quota (per day) ran out during testing; steps built after that have no video.
