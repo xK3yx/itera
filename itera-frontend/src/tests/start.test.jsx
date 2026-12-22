@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { read, write } from '../lib/storage'
@@ -120,5 +121,57 @@ describe('a failed pathway on this device', () => {
     renderApp('/p/bad')
     expect(await screen.findByRole('alert')).toHaveTextContent('No.')
     expect(read('itera-pathways', [])).toEqual([])
+  })
+})
+
+describe('a first visit', () => {
+  const PITCH = 'Get an ordered plan built around free courses, with real books and practice. No account needed.'
+  const sample = () => screen.queryByRole('figure', { name: 'A card from the Python pathway' })
+
+  it('says what Itera gives and shows one card that cannot be used', () => {
+    server({})
+    renderApp('/')
+    expect(screen.getByText(PITCH)).toBeInTheDocument()
+    const card = sample()
+    expect(card).toHaveTextContent('Conditionals')
+    expect(card).toHaveTextContent('step 2 · about 8 h')
+    expect(card).toHaveTextContent('Problem Set 1')
+    expect(card.querySelectorAll('a, button, input, [tabindex]')).toHaveLength(0)
+  })
+
+  it('shows the real CS50P entry', () => {
+    server({})
+    renderApp('/')
+    const catalogue = readFileSync('../itera-backend/data/catalogue/courses.yaml', 'utf8').replaceAll('\r\n', '\n')
+    const cs50p = catalogue.slice(catalogue.indexOf('- id: cs50p'), catalogue.indexOf('- id: cs50w'))
+    const unit = cs50p.split('\n  - title: ')[2]
+    expect(unit).toMatch(/^Conditionals\n/)
+    expect(unit).toContain('hours: 8\n')
+    expect(unit).toContain('name: Problem Set 1\n')
+    expect(unit).toContain("key_points: ['Branch with if, elif and else'")
+    expect(cs50p).toContain('institution: Harvard University')
+    expect(sample()).toHaveTextContent('Branch with if, elif and else')
+    expect(sample()).toHaveTextContent('Conditionals · Harvard University')
+  })
+
+  it('has neither once something is saved here, or when signed in', () => {
+    write('itera-pathways', [{ id: 'abc', title: 'Python' }])
+    server({ 'GET /api/pathways/': json([]) })
+    const view = renderApp('/')
+    expect(screen.queryByText(PITCH)).not.toBeInTheDocument()
+    expect(sample()).not.toBeInTheDocument()
+    view.unmount()
+    localStorage.clear()
+    useAuthStore.setState({ token: 't', user: { username: 'amina' } })
+    renderApp('/')
+    expect(screen.queryByText(PITCH)).not.toBeInTheDocument()
+    expect(sample()).not.toBeInTheDocument()
+  })
+
+  it('has both again when the only saved pathway failed', async () => {
+    write('itera-pathways', [{ id: 'bad', title: 'Broken' }])
+    fakeApi({ 'GET /api/pathways/bad': json({ id: 'bad', status: 'failed', steps: [], books: [] }) })
+    renderApp('/')
+    expect(await screen.findByText(PITCH)).toBeInTheDocument()
   })
 })

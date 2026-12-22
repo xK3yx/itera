@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { usePathway } from '../../hooks/usePathway'
 import { api } from '../../lib/api'
@@ -8,6 +8,7 @@ import useAuthStore from '../../store/authStore'
 import Button from '../../ui/Button'
 import Field from '../../ui/Field'
 import Notice from '../../ui/Notice'
+import SampleCard from './SampleCard'
 
 const EXAMPLES = ['Python', 'Music theory for guitar', 'Bookkeeping', 'Watercolour painting']
 const EMPTY = { text: '', background: '', hours_per_week: '', weeks: '', goal: '' }
@@ -34,15 +35,13 @@ function CarryOnLink({ pathway }) {
   )
 }
 
-// The newest on this device that didn't fail to build; a failed one is dropped and the next is tried.
-function CarryOnDevice({ list }) {
-  const [candidate, ...rest] = list
-  const failed = usePathway(candidate?.id).data?.status === 'failed'
+// The newest on this device, unless it failed to build: then it is dropped and the next is tried.
+function CarryOnDevice({ pathway, onFailed }) {
+  const failed = usePathway(pathway.id).data?.status === 'failed'
   useEffect(() => {
-    if (failed) forgetPathway(candidate.id)
-  }, [failed, candidate?.id])
-  if (!candidate) return null
-  return failed ? <CarryOnDevice list={rest} /> : <CarryOnLink pathway={candidate} />
+    if (failed) onFailed(pathway.id)
+  }, [failed, pathway.id, onFailed])
+  return failed ? null : <CarryOnLink pathway={pathway} />
 }
 
 function CarryOnAccount() {
@@ -54,14 +53,15 @@ function CarryOnAccount() {
   return latest ? <CarryOnLink pathway={latest} /> : null
 }
 
-function CarryOn() {
-  const token = useAuthStore((s) => s.token)
-  const [stored] = useState(devicePathways)
-  return token ? <CarryOnAccount /> : <CarryOnDevice list={stored} />
-}
-
 export default function StartPage() {
   const navigate = useNavigate()
+  const token = useAuthStore((s) => s.token)
+  const [stored, setStored] = useState(devicePathways)
+  const drop = useCallback((pid) => {
+    forgetPathway(pid)
+    setStored(devicePathways())
+  }, [])
+  const firstVisit = !token && stored.length === 0
   // "Try again" after a failed build brings the form back.
   const [form, setForm] = useState({ ...EMPTY, ...useLocation().state?.form })
   const [short, setShort] = useState(false)
@@ -101,6 +101,11 @@ export default function StartPage() {
         <h1 className="text-[2rem] font-bold tracking-[-0.01em]">
           <label htmlFor={`${id}-text`}>What do you want to learn?</label>
         </h1>
+        {firstVisit && (
+          <p className="mt-2 text-muted">
+            Get an ordered plan built around free courses, with real books and practice. No account needed.
+          </p>
+        )}
         <div className="mt-4 flex flex-col gap-3 wide:flex-row">
           <input
             ref={input}
@@ -163,7 +168,8 @@ export default function StartPage() {
           </div>
         </details>
       </form>
-      <CarryOn />
+      {token ? <CarryOnAccount /> : stored.length > 0 && <CarryOnDevice key={stored[0].id} pathway={stored[0]} onFailed={drop} />}
+      {firstVisit && <SampleCard />}
     </div>
   )
 }

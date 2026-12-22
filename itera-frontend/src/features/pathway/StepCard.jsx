@@ -24,18 +24,26 @@ function Group({ name, children }) {
   )
 }
 
-function Resource({ resource }) {
+// The sample on the start page is read, not used: the same words with nothing to press.
+function Out({ live, href, ...props }) {
+  return live ? <ExternalLink href={href} {...props} /> : <span {...props} />
+}
+
+function Resource({ resource, live }) {
   const { title, url, source, note } = resource
   return (
     <li>
-      <ExternalLink href={url}>{title}</ExternalLink>
+      <Out live={live} href={url}>
+        {title}
+      </Out>
       {source && source !== title && <span className="text-muted"> · {source}</span>}
       {note && <span className="text-muted"> ({note})</span>}
     </li>
   )
 }
 
-function ProblemSets({ sets, done, toggle }) {
+function ProblemSets({ sets, ticks }) {
+  const { done = [], toggle } = ticks ?? {}
   return (
     <fieldset className="min-w-0">
       <legend className="font-bold leading-[34px]">Problem sets</legend>
@@ -43,7 +51,8 @@ function ProblemSets({ sets, done, toggle }) {
         {sets.map((set, number) => (
           <li key={set.url} className="flex items-start">
             {/* The label is the box's hit area: 44px wide, and two rules tall under a finger. */}
-            <label className="flex h-[34px] w-9 shrink-0 cursor-pointer items-center pointer-coarse:h-[68px] pointer-coarse:w-11">
+            {ticks && (
+              <label className="flex h-[34px] w-9 shrink-0 cursor-pointer items-center pointer-coarse:h-[68px] pointer-coarse:w-11">
               <input
                 type="checkbox"
                 aria-label={set.name}
@@ -51,11 +60,12 @@ function ProblemSets({ sets, done, toggle }) {
                 onChange={() => toggle(number)}
                 className="size-5 accent-action"
               />
-            </label>
+              </label>
+            )}
             <span className={`min-w-0 pointer-coarse:leading-[68px] ${done.includes(number) ? 'line-through' : ''}`}>
-              <ExternalLink href={set.url} className={done.includes(number) ? 'text-muted' : ''}>
+              <Out live={Boolean(ticks)} href={set.url} className={done.includes(number) ? 'text-muted' : ''}>
                 {set.name}
-              </ExternalLink>
+              </Out>
             </span>
           </li>
         ))}
@@ -64,8 +74,9 @@ function ProblemSets({ sets, done, toggle }) {
   )
 }
 
-export default function StepCard({ pathway, step }) {
-  const { done, toggle, error } = useTicks(pathway, step)
+// Without ticks the card is a picture of one: no links and no boxes.
+export function CardFace({ step, ticks, children }) {
+  const live = Boolean(ticks)
   const groups = GROUPS.map(([name, takes]) => [name, step.resources.filter((r) => takes(r.kind))]).filter(([, list]) => list.length)
   const unchecked = step.resources.length === 0
   const second = step.problem_sets.length > 0 || step.book
@@ -95,7 +106,7 @@ export default function StepCard({ pathway, step }) {
               groups.map(([name, list]) => (
                 <Group key={name} name={name}>
                   {list.map((resource) => (
-                    <Resource key={resource.url} resource={resource} />
+                    <Resource key={resource.url} resource={resource} live={live} />
                   ))}
                 </Group>
               ))
@@ -103,12 +114,14 @@ export default function StepCard({ pathway, step }) {
           </div>
           {second && (
             <div className="min-w-0">
-              {step.problem_sets.length > 0 && <ProblemSets sets={step.problem_sets} done={done} toggle={toggle} />}
+              {step.problem_sets.length > 0 && <ProblemSets sets={step.problem_sets} ticks={ticks} />}
               {step.book && (
                 <>
                   <h3 className="font-bold leading-[34px]">Read alongside</h3>
                   <p>
-                    <ExternalLink href={step.book.url}>{step.book.title}</ExternalLink>
+                    <Out live={live} href={step.book.url}>
+                      {step.book.title}
+                    </Out>
                     {step.book.chapter_note && `, ${step.book.chapter_note}`}
                   </p>
                 </>
@@ -117,11 +130,20 @@ export default function StepCard({ pathway, step }) {
           )}
         </div>
       </div>
+      {children}
+    </article>
+  )
+}
+
+export default function StepCard({ pathway, step }) {
+  const { done, toggle, error } = useTicks(pathway, step)
+  return (
+    <CardFace step={step} ticks={{ done, toggle }}>
       {error && (
         <Notice tone="error" className="m-4">
           Your tick wasn't saved. {error.message}
         </Notice>
       )}
-    </article>
+    </CardFace>
   )
 }
