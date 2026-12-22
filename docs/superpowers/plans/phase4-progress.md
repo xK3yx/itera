@@ -1,6 +1,6 @@
 # Phase 4 progress
 
-Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session E3. The owner approved the look and sessions B2, C and E1. No PR.
+Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session E4. The owner approved the look and sessions B2, C and E1. No PR.
 
 ## Done
 
@@ -200,26 +200,66 @@ One tuning round for DSA step 1 did not change the pick, so it was not kept.
 - Public speaking, one build: first card 7.4 s, ready 14.3 s, 8 video choices all answered (0.3 to 0.7 s),
   step 7 without a video.
 
+## Session E4 (2026-12-22): AI requests and the last fixes
+
+| Fix | Commit |
+|---|---|
+| a. One video choice per pathway; the course match is part of the outline request | `3898518` |
+| b. `GROQ_FALLBACK_MODEL` at a daily limit; one message when both are used up | `0dd6934` |
+| c. The code counts a listed key point's items and names the missing ones | `c450e4f` |
+| d. Guide: at most 150 words, plain maths; LaTeX markers are dropped outside code | `497641b` |
+
+565 backend tests pass (with `TEST_POSTGRES_URL`, none skipped), 274 frontend, lint and build clean, initial
+JS 102.3 KB gzipped, six end-to-end tests pass.
+
+How fix a works, beyond the brief:
+
+- Three requests in total needed the matcher's own request gone. When no rule matches a skill, the outline
+  request lists the courses and may answer with a `course_id` instead of a plan. `llm_choose_course` is removed.
+- The outline now runs at temperature 0, because it also matches.
+- Cards are shown without videos; the page reads them when it refetches at "done". The choice waits up to 30 s.
+
+### Real run (rebuilt `itera-p4`, data kept)
+
+The main model was almost out of its daily limit before the run. **10 real requests**: 7 answered, 3 refused
+for the daily limit and answered by `gpt-oss-20b` at once. Books came from the cache.
+
+Data structures and algorithms (knows basic Python, 8 h x 8 weeks): first card **6.2 s**, ready **13.6 s**,
+64 h, 3 requests (outline on 120b; video choice refused there, then 20b).
+
+| Step | Video (channel) |
+|---|---|
+| 1 Complexity Foundations | Data Structure & Algorithms Course (2026) (Jenny's Lectures) |
+| 2 Arrays and Lists | Array Data Structure (GeeksforGeeks) |
+| 3 Stacks and Queues | Stacks, Chapter 6 (Neso Academy) |
+| 4 Linked Lists | Singly Linked List (Neso Academy) |
+| 5 Recursion and Divide-and-Conquer | divide and conquer (Garv Manchanda) |
+| 6 Binary Trees and BSTs | Complete Tree Data Structure Course for Interviews (Kunal Kushwaha) |
+| 7 Heaps and Priority Queues | 2.6.3 Heap, Heap Sort (Abdul Bari) |
+| 8 Graph Basics and Traversals | Graphs (Shradha Khapra) |
+
+- Recall case (only O(n) and O(n^2) given), on 20b: **missed**, "Still to recall: O(1), O(log n), O(n log n)."
+- Guide, "Explain Big-O Notation Fundamentals with a simpler example", step 1 open, on 120b: 145 words of prose
+  (163 with the code), no LaTeX. No step has that title.
+- Daily limit, simulated (fake Groq inside the api container, real app and database): the build, the guide and
+  the feedback gave the message; CS50P built and recall saved with no request.
+- Screenshots and a throwaway account: `Desktop\itera-phase4\session-e4`.
+
 ## Next
 
 - Owner STOP. On go: PR `phase4/frontend` into `rebuild`, titled `feat: index-card frontend`.
 
 ## Open, for the owner
 
-- **Each AI-written step now costs one more model request.** A build is about 10 requests, so 100 a day is
-  about 9 AI pathways, fewer with the guide and feedback.
-- **Fix f needs more than a prompt.** One option: the model reports the items of a listed point and which the
-  learner gave, and the code decides.
-- **DSA step 1 still gets a data science course.**
-- **The guide writes maths as `\(O(n)\)`**, which shows raw, and its replies run well past 200 words.
+- **This DSA outline has no hash table step and no sorting step** (E3's outline on 20b had both).
+- **Step 1's video is a general DSA course**, not one on complexity.
+- **A skill no rule matches needs the model even when a course covers it** ("Learning Chinese"), so it fails
+  while the limit is used up, although the message says course pathways still work.
 - **Videos are filtered by language, not searched by it**, so a step can end up with none. SQL counts as a
   language: "I know SQL" drops a video that names only Python.
-- **A covered point with a missing item shows praise**, not the missing item (a full answer gets no advice).
-
 - Pathways built before a prompt fix keep their old tasks (a nursing one asks for your own vital signs).
-- The YouTube search quota (per day) ran out during testing; steps built after that have no video.
-- Videos can still be weak: non-English results with English titles ("japanese language class list",
-  "AFAAN OROMOOTIIN"), and searches with nothing on the topic (nursing documentation).
+- The YouTube search quota (per day) ran out in earlier testing; steps built after that have no video.
+- Videos can still be weak: non-English results with English titles, and searches with nothing on the topic.
 
 ## Session B end-to-end run (2026-12-22, real Groq)
 
