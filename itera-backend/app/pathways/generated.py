@@ -332,8 +332,8 @@ async def fill_step(
 
 
 def _add_task(draft: StepDraft) -> None:
-    """The outline's hands-on task, for a step with no problem sets and no practice link. It is ticked like one."""
-    if draft.task and not draft.problem_sets and not any(r["kind"] == "practice" for r in draft.resources):
+    """The outline's hands-on task, for a step with no problem sets. It is ticked like one."""
+    if draft.task and not draft.problem_sets:
         draft.problem_sets = [{"name": draft.task, "task": True}]
 
 

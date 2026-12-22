@@ -561,15 +561,21 @@ async def test_a_step_with_nothing_to_practise_gets_the_hands_on_task(db_session
     assert [s.problem_sets for s in draft.steps] == [[{"name": TASK, "task": True}]] * 6
 
 
-async def test_problem_sets_and_practice_links_replace_the_task(db_session, llm):
+async def test_only_problem_sets_replace_the_task(db_session, llm):
     llm(_tasked(titles=["File I/O", "Topic 2", "Topic 3", "Topic 4", "Topic 5", "Topic 6"]))
     course = Course(id="cs50p", title="CS50P", institution="Harvard", tags=["python"])
     unit = CourseUnit(position=1, title="File I/O", url="https://c.example/io",
                       problem_sets=[{"name": "Lines", "url": "https://c.example/lines"}])
     draft, _ = await _build(db_session, {"text": "python"}, courses=[course], units={"cs50p": [unit]})
-    # Every step matches the Exercism tag and a link is shown once, so only the first step has it.
     assert [bool(t) for t in _tasks(draft)] == [False, True, True, True, True, True]
     assert draft.steps[0].problem_sets == unit.problem_sets
+
+
+async def test_a_general_practice_site_does_not_hide_the_task(db_session, llm):
+    llm(_tasked())
+    draft, _ = await _build(db_session, {"text": "python"})
+    assert any(r["kind"] == "practice" for r in draft.steps[0].resources)
+    assert all(_tasks(draft))
 
 
 @pytest.mark.parametrize("written, stored", [
