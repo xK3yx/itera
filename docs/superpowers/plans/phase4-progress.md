@@ -61,10 +61,8 @@ motion gives a crossfade. Bookkeeping now builds as a generated pathway: 13 s, 6
   `lib/media.js`.
 - The stack runs as compose project `itera-p4`.
 
-## Open after B2, for the owner
+## Open, for the owner
 
-- "Bookkeeping" is an alias of MIT 15.501 in the catalogue, so a shop owner gets 19 steps of financial
-  accounting lecture notes (57 h against 32 h asked), no videos and no practice.
 - The YouTube search quota (per day) ran out during testing; steps built after that have no video.
 - Videos can still be weak: non-English results with English titles ("japanese language class list",
   "AFAAN OROMOOTIIN"), and searches with nothing on the topic (nursing documentation).
