@@ -115,6 +115,7 @@ describe('where sign-in goes next', () => {
     expect(screen.getByText('Sign in to save what you recall. Your pathway comes with you.')).toBeInTheDocument()
     await user.click(screen.getByRole('link', { name: 'Create an account' }))
     expect(location.pathname).toBe('/signup')
+    expect(screen.getByText('Create an account to save what you recall. Your pathway comes with you.')).toBeInTheDocument()
     expect(new URLSearchParams(location.search).get('next')).toBe('/p/abc/step/2/recall')
   })
 })

@@ -59,6 +59,9 @@ describe('the journal', () => {
     expect(shown).toHaveTextContent('Covered: for repeats')
     expect(shown).toHaveTextContent('Missed: break leaves')
     expect(shown).toHaveTextContent('Revisit break.')
+    await waitFor(() => expect(summary).toHaveTextContent('Hide feedback'))
+    await user.click(summary)
+    await waitFor(() => expect(summary).toHaveTextContent('Show feedback'))
   })
 
   it('keeps the pathway filter in the address', async () => {

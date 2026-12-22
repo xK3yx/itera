@@ -23,22 +23,25 @@ export default function PathwayPage() {
   if (!pathway) {
     if (error?.status === 404) {
       return (
-        <>
+        <div className="mx-auto max-w-2xl">
           <h1 className="text-3xl font-bold">We can't find this pathway</h1>
           <p className="mt-2">
             It may have been deleted, or the link is incomplete. <Link to="/">Start a new one</Link>
           </p>
-        </>
+        </div>
       )
     }
     if (error) {
       return (
-        <Notice tone="error" className="mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3">
-          <p>{error.message}</p>
-          <Button variant="outline" onClick={() => refetch()}>
-            Try again
-          </Button>
-        </Notice>
+        <div className="mx-auto max-w-2xl">
+          <h1 className="text-3xl font-bold">We couldn't open this pathway</h1>
+          <Notice tone="error" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <p>{error.message}</p>
+            <Button variant="outline" onClick={() => refetch()}>
+              Try again
+            </Button>
+          </Notice>
+        </div>
       )
     }
     return (

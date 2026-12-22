@@ -5,6 +5,7 @@ import { useBuildStream } from '../../hooks/useBuildStream'
 import { usePathway } from '../../hooks/usePathway'
 import { bookTitle } from '../../lib/books'
 import { hoursLabel } from '../../lib/dates'
+import { learnLine } from '../../lib/skill'
 import Button from '../../ui/Button'
 import Notice from '../../ui/Notice'
 
@@ -165,7 +166,7 @@ export default function PrintPage() {
             <Button onClick={() => window.print()}>Print</Button>
           </div>
           <h1 className="text-[1.875rem] font-bold">{pathway.title}</h1>
-          <p className="text-[0.8125rem]">Learn {pathway.skill.charAt(0).toUpperCase() + pathway.skill.slice(1)} · Itera</p>
+          <p className="text-[0.8125rem]">{[learnLine(pathway.skill), 'Itera'].filter(Boolean).join(' · ')}</p>
           {pathway.budget_note && <p className="mt-2">{pathway.budget_note}</p>}
           {pathway.books_pending && (
             <p role="status" className="mt-2 text-muted print:hidden">

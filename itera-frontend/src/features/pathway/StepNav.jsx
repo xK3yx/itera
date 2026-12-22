@@ -8,6 +8,9 @@ import Button from '../../ui/Button'
 const SHOWN = 5
 const WORDS = { not_started: 'Not started', current: 'Current', recalled: 'Recalled' }
 
+// A long list opens at the step on screen, not at step 1.
+const reveal = (row) => row?.scrollIntoView?.({ block: 'nearest' })
+
 const stateWords = (state) =>
   state.state === 'learned' ? `Learned ${state.learned_at ? onDay(state.learned_at) : ''}`.trim() : WORDS[state.state]
 
@@ -86,7 +89,7 @@ export default function StepNav({ pid, steps, at, states }) {
       {open && (
         <ol aria-label="All steps" className="mt-2 max-h-96 overflow-y-auto border border-line bg-surface">
           {steps.map((step) => (
-            <li key={step.id} className="border-b border-line last:border-b-0">
+            <li key={step.id} ref={step === current ? reveal : null} className="border-b border-line last:border-b-0">
               <Link
                 to={to(step)}
                 aria-current={step === current ? 'step' : undefined}

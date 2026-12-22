@@ -9,7 +9,7 @@ import { claimLocal } from './claim'
 import { isRecall, safeNext } from './next'
 
 // The two sign-in pages are one form with different fields.
-export default function AuthForm({ title, fields, action, submit, busyLabel, other }) {
+export default function AuthForm({ title, fields, action, submit, busyLabel, other, forRecall }) {
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const navigate = useNavigate()
@@ -41,7 +41,7 @@ export default function AuthForm({ title, fields, action, submit, busyLabel, oth
         {title}
       </h1>
       {isRecall(next) && (
-        <p className="mt-2 text-muted">Sign in to save what you recall. Your pathway comes with you.</p>
+        <p className="mt-2 text-muted">{forRecall} to save what you recall. Your pathway comes with you.</p>
       )}
       <Panel className="mt-5">
         <form

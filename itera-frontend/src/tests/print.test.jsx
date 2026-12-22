@@ -60,6 +60,14 @@ describe('the print view', () => {
     expect(screen.queryByRole('banner')).not.toBeInTheDocument()
   })
 
+  it('does not put "Learn" before a request that starts with it', async () => {
+    serve(pathway({ skill: 'learning nursing' }))
+    renderApp('/p/abc/print')
+    await title()
+    expect(screen.getByText('Itera')).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent('Learn learning')
+  })
+
   it('gives problem sets and hands-on tasks an empty box, and a task no link', async () => {
     serve()
     renderApp('/p/abc/print')

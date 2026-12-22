@@ -11,6 +11,7 @@ export default function SignUpPage() {
   const signUp = useAuthStore((s) => s.signUp)
   return (
     <AuthForm
+      forRecall="Create an account"
       title="Create your account"
       fields={FIELDS}
       action={({ email, username, password }) => signUp(email, username, password)}

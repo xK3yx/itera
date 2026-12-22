@@ -18,12 +18,12 @@ const PrintPage = lazy(() => import('./features/print/PrintPage'))
 
 function NotHere() {
   return (
-    <>
+    <div className="mx-auto max-w-2xl">
       <h1 className="text-3xl font-bold">Not here</h1>
       <p className="mt-2">
         There is no page at this address. <Link to="/">Start a pathway</Link>
       </p>
-    </>
+    </div>
   )
 }
 

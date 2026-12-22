@@ -37,7 +37,7 @@ function Resource({ resource, live }) {
       <Out live={live} href={url}>
         {title}
       </Out>
-      {source && source !== title && <span className="text-muted"> · {source}</span>}
+      {source && source !== title && <span className="text-muted"> {'·\u00a0'}{source}</span>}
       {note && <span className="text-muted"> ({note})</span>}
     </li>
   )

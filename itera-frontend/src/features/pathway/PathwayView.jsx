@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { DESK, useMediaQuery, WIDE } from '../../lib/media'
+import { learnLine } from '../../lib/skill'
 import useAuthStore from '../../store/authStore'
 import Button from '../../ui/Button'
 import ExternalLink from '../../ui/ExternalLink'
@@ -13,12 +14,18 @@ import ReviewBox from './ReviewBox'
 import StepCard from './StepCard'
 import StepNav from './StepNav'
 
-const capitalised = (text) => text.charAt(0).toUpperCase() + text.slice(1)
 
 // The title is the course's own name, so the line above it says who teaches it instead.
 function courseSource(steps) {
   const from = steps.flatMap((s) => s.resources).find((r) => r.kind === 'lecture' && r.source)?.source
   return from ? `free course from ${from}` : 'free course'
+}
+
+// The line above the title: what was asked for, and what kind of pathway answers it.
+function kicker(pathway) {
+  const kind = pathway.kind === 'anchored' ? courseSource(pathway.steps) : 'made for you'
+  const asked = learnLine(pathway.skill)
+  return asked ? `${asked} · ${kind}` : kind.charAt(0).toUpperCase() + kind.slice(1)
 }
 
 function PrintButton({ pid }) {
@@ -44,7 +51,7 @@ function Header({ pathway, wide }) {
       <div className="flex flex-col gap-3 wide:flex-row wide:items-end wide:justify-between wide:gap-6">
         <div className="min-w-0">
           <p className="text-[0.8125rem] text-muted">
-            Learn {capitalised(pathway.skill)} · {pathway.kind === 'anchored' ? courseSource(pathway.steps) : 'made for you'}
+            {kicker(pathway)}
           </p>
           <h1 className="mt-1 text-[1.875rem] font-bold">{pathway.title}</h1>
         </div>

@@ -10,6 +10,7 @@ export default function SignInPage() {
   const signIn = useAuthStore((s) => s.signIn)
   return (
     <AuthForm
+      forRecall="Sign in"
       title="Sign in"
       fields={FIELDS}
       action={({ email, password }) => signIn(email, password)}

@@ -91,8 +91,11 @@ function Session({ due, round, onAgain }) {
 
   return (
     <>
-      <p className="mb-3 font-mono text-sm">
-        Card {Math.min(due.length, due.length - queue.length + 1)} of {due.length} · {card.step_title} · {card.pathway_title}
+      <p className="mb-3 text-sm text-muted">
+        <span className="font-mono">
+          Card {Math.min(due.length, due.length - queue.length + 1)} of {due.length}
+        </span>{' '}
+        · {card.step_title} · {card.pathway_title}
       </p>
       <RecallCard
         key={card.step_id}

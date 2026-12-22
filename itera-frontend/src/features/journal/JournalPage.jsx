@@ -1,6 +1,6 @@
 // Every recall, newest first, under the months of the learner's own time zone.
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { dateLabel, monthLabel } from '../../lib/dates'
@@ -25,6 +25,16 @@ function byMonth(pages) {
   return [...months]
 }
 
+function Feedback({ entry }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details className="mt-1" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary className="min-h-11 py-2.5 text-sm font-bold">{open ? 'Hide feedback' : 'Show feedback'}</summary>
+      <KeyPoints points={entry.key_points} feedback={entry.feedback} />
+    </details>
+  )
+}
+
 function Entry({ entry }) {
   return (
     <article className="border-b border-line px-4 py-4 last:border-b-0 wide:px-5">
@@ -43,12 +53,7 @@ function Entry({ entry }) {
         </>
       )}
       <p className="mt-2 text-sm text-muted">Self-check: {MARKS[entry.mark]}</p>
-      {entry.feedback && (
-        <details className="mt-1">
-          <summary className="min-h-11 py-2.5 text-sm font-bold">Show feedback</summary>
-          <KeyPoints points={entry.key_points} feedback={entry.feedback} />
-        </details>
-      )}
+      {entry.feedback && <Feedback entry={entry} />}
     </article>
   )
 }

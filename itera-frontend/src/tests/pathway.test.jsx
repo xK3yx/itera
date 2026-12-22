@@ -175,6 +175,25 @@ describe('the header', () => {
     expect(screen.getByRole('region', { name: 'Before you start' })).toHaveTextContent('Drawing')
   })
 
+  it.each([
+    ['anchored', 'Free course from x'],
+    ['generated', 'Made for you'],
+  ])('does not put "Learn" before a request that starts with it (%s)', async (kind, line) => {
+    const steps = [step(1, { resources: [link('lecture', 'Unit 1')] })]
+    serve(pathway({ kind, skill: 'learning chinese', title: 'Chinese', steps }))
+    renderApp('/p/abc/step/1')
+    await card()
+    expect(screen.getByText(line)).toBeInTheDocument()
+    expect(screen.queryByText(/Learn learning/i)).not.toBeInTheDocument()
+  })
+
+  it('heads the page when the pathway could not be opened', async () => {
+    fakeApi({ 'GET /api/pathways/abc': json({ detail: 'Itera had a problem.' }, 500) })
+    renderApp('/p/abc')
+    expect(await screen.findByRole('heading', { level: 1, name: "We couldn't open this pathway" }, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent('Itera had a problem.')
+  })
+
   it('lets a signed-in non-owner track it, showing no progress', async () => {
     signIn()
     serve(pathway(), { 'POST /api/pathways/abc/track': json({ id: 'mine' }, 201), 'GET /api/pathways/mine': json(owned({ id: 'mine' })) })
@@ -294,6 +313,19 @@ describe('a long pathway', () => {
     await waitFor(async () => expect(await title()).toBe('Topic 20'))
     expect(tabs().map((t) => t.textContent)).toEqual(['18 Topic 18', '19 Topic 19', '20 Topic 20', '21 Topic 21', '22 Topic 22'])
     expect(within(steps()).queryByRole('list', { name: 'All steps' })).not.toBeInTheDocument()
+  })
+
+  it('opens "All steps" at the step on screen', async () => {
+    const shown = []
+    Element.prototype.scrollIntoView = function () {
+      shown.push(this.textContent)
+    }
+    serve(pathway({ steps: long }))
+    const { user } = renderApp('/p/abc/step/30')
+    await card()
+    await user.click(within(steps()).getByRole('button', { name: 'All steps' }))
+    expect(shown).toEqual([expect.stringContaining('Topic 30')])
+    delete Element.prototype.scrollIntoView
   })
 
   it('has Previous and Next instead of tabs on a phone', async () => {

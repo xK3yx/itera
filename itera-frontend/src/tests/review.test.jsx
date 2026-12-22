@@ -35,24 +35,27 @@ async function recall(user, mark = 'Got it') {
   await screen.findByText('Saved to your journal')
 }
 
+// The line above the card, whatever it is split into.
+const position = (line) => screen.getByText((_, element) => element.tagName === 'P' && element.textContent === line)
+
 describe('a review session', () => {
   it('runs the due cards in order, puts a skipped one last and never repeats a missed one', async () => {
     const api = serve([due([card(1), card(2), card(3)])])
     const { user } = renderApp('/review')
     await question(1)
-    expect(screen.getByText('Card 1 of 3 · Topic 1 · CS50P')).toBeInTheDocument()
+    expect(position('Card 1 of 3 · Topic 1 · CS50P')).toBeInTheDocument()
     expect(screen.getByText('Write what you remember without looking. The key points are on the back.')).toBeInTheDocument()
     expect(api.of('GET', '/api/progress/review/due').some((c) => c.query.get('limit') === '20' && c.query.get('by'))).toBe(true)
 
     await user.click(button('Skip this card'))
     expect(await question(2)).toHaveFocus()
-    expect(screen.getByText('Card 1 of 3 · Topic 2 · CS50P')).toBeInTheDocument()
+    expect(position('Card 1 of 3 · Topic 2 · CS50P')).toBeInTheDocument()
     await recall(user, 'Missed')
     expect(screen.queryByRole('button', { name: 'Skip this card' })).not.toBeInTheDocument()
     await user.click(button('Next card'))
 
     await question(3)
-    expect(screen.getByText('Card 2 of 3 · Topic 3 · CS50P')).toBeInTheDocument()
+    expect(position('Card 2 of 3 · Topic 3 · CS50P')).toBeInTheDocument()
     await recall(user)
     await user.click(button('Next card'))
 
@@ -94,7 +97,7 @@ describe('a review session', () => {
     await user.click(button('Finish'))
     await user.click(await screen.findByRole('button', { name: 'Review the next 20' }))
     await question(2)
-    expect(screen.getByText('Card 1 of 1 · Topic 2 · CS50P')).toBeInTheDocument()
+    expect(position('Card 1 of 1 · Topic 2 · CS50P')).toBeInTheDocument()
   })
 
   it.each([
