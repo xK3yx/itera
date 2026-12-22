@@ -1,3 +1,139 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import 'tailwindcss';
+
+/* Token values. Components use the names (bg-surface, text-ink), so every screen gets both themes. */
+[data-theme=light] {
+  --rail: #1d3a8a;
+  --rail-hover: #132a66;
+  --rail-line: #8fa4db;
+  --on-rail: #ffffff;
+  --on-rail-muted: #c9d4f2;
+  --link: #1d3a8a;
+  --link-hover: #132a66;
+  --ink: #1b2230;
+  --muted: #4a5568;
+  --ground: #e9edf2;
+  --surface: #ffffff;
+  --line: #c3ccd8;
+  --field: #667388;
+  --tab: #dfe4ec;
+  --box: #eef1f6;
+  --rule: #b8cbe8;
+  --red: #d6303a;
+  --red-ink: #b3202a;
+  --due: #fbe3e5;
+  --action: #1d3a8a;
+  --action-hover: #132a66;
+  --recall: #d6303a;
+  --recall-hover: #b3202a;
+  --on-fill: #ffffff;
+  --focus: #1d3a8a;
+}
+
+[data-theme=dark] {
+  --rail: #1b2f6b;
+  --rail-hover: #24397c;
+  --rail-line: #7f97dc;
+  --on-rail: #ffffff;
+  --on-rail-muted: #c9d4f2;
+  --link: #a9c0ff;
+  --link-hover: #c6d5ff;
+  --ink: #e6eaf2;
+  --muted: #a9b4c8;
+  --ground: #111722;
+  --surface: #1c2433;
+  --line: #35415a;
+  --field: #7283a3;
+  --tab: #161d2a;
+  --box: #253049;
+  --rule: #2b3750;
+  --red: #e0525a;
+  --red-ink: #ff9a9e;
+  --due: #3a1f28;
+  --action: #3554b8;
+  --action-hover: #2c479c;
+  --recall: #c92f38;
+  --recall-hover: #a92730;
+  --on-fill: #ffffff;
+  --focus: #a9c0ff;
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-rail: var(--rail);
+  --color-rail-hover: var(--rail-hover);
+  --color-rail-line: var(--rail-line);
+  --color-on-rail: var(--on-rail);
+  --color-on-rail-muted: var(--on-rail-muted);
+  --color-link: var(--link);
+  --color-link-hover: var(--link-hover);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-field: var(--field);
+  --color-tab: var(--tab);
+  --color-box: var(--box);
+  --color-rule: var(--rule);
+  --color-red: var(--red);
+  --color-red-ink: var(--red-ink);
+  --color-due: var(--due);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-recall: var(--recall);
+  --color-recall-hover: var(--recall-hover);
+  --color-on-fill: var(--on-fill);
+  --font-sans: 'Karla', system-ui, sans-serif;
+  --font-mono: 'Courier Prime', ui-monospace, monospace;
+  --breakpoint-wide: 45rem; /* 720px: the top bar opens out */
+  --breakpoint-desk: 60rem; /* 960px: the review box sits beside the card */
+}
+
+@layer base {
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    overflow-wrap: break-word;
+    caret-color: var(--link);
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    line-height: 1.2;
+  }
+  a {
+    color: var(--link);
+    text-decoration-line: underline;
+    text-underline-offset: 0.15em;
+  }
+  a:hover {
+    color: var(--link-hover);
+  }
+  button,
+  select,
+  summary {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  ::selection {
+    background: var(--action);
+    color: var(--on-fill);
+  }
+  ::placeholder {
+    color: var(--muted);
+    opacity: 1;
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .rail :focus-visible {
+    outline-color: var(--on-rail);
+  }
+}

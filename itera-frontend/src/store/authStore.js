@@ -1,88 +1,45 @@
+// Only the sign-in lives here. The server keeps everything else.
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
-import api, { setAuthToken } from '../services/api'
+import { createJSONStorage, persist } from 'zustand/middleware'
 
-function extractError(err) {
-  const detail = err.response?.data?.detail
-  if (!detail) return err.message || 'Something went wrong'
-  if (typeof detail === 'string') return detail
-  if (Array.isArray(detail)) {
-    return detail.map((d) => d.msg || JSON.stringify(d)).join('; ')
-  }
-  return String(detail)
+// A blocked or full localStorage must never break signing in for the visit.
+const safeStorage = {
+  getItem: (key) => {
+    try {
+      return localStorage.getItem(key)
+    } catch {
+      return null
+    }
+  },
+  setItem: (key, value) => {
+    try {
+      localStorage.setItem(key, value)
+    } catch {
+      // not remembered on this device
+    }
+  },
+  removeItem: (key) => {
+    try {
+      localStorage.removeItem(key)
+    } catch {
+      // nothing to remove
+    }
+  },
 }
 
 const useAuthStore = create(
   persist(
-    (set, get) => ({
+    (set) => ({
       user: null,
       token: null,
-      isLoading: false,
-      error: null,
-
-      // Verify persisted token is still valid on app load
-      hydrateUser: async () => {
-        const token = get().token
-        if (!token) return
-        try {
-          const res = await api.get('/api/v1/auth/me', {
-            headers: { Authorization: `Bearer ${token}` },
-          })
-          set({ user: res.data })
-        } catch {
-          // Token is invalid/expired — clear auth state
-          setAuthToken(null)
-          set({ user: null, token: null })
-        }
-      },
-
-      register: async (email, username, password) => {
-        set({ isLoading: true, error: null })
-        try {
-          const res = await api.post('/api/v1/auth/register', { email, username, password })
-          setAuthToken(res.data.access_token)
-          set({ user: res.data.user, token: res.data.access_token, isLoading: false })
-          return { success: true }
-        } catch (err) {
-          const message = extractError(err) || 'Registration failed'
-          set({ error: message, isLoading: false })
-          return { success: false, error: message }
-        }
-      },
-
-      login: async (email, password) => {
-        set({ isLoading: true, error: null })
-        try {
-          const res = await api.post('/api/v1/auth/login', { email, password })
-          setAuthToken(res.data.access_token)
-          set({ user: res.data.user, token: res.data.access_token, isLoading: false })
-          return { success: true }
-        } catch (err) {
-          const message = extractError(err) || 'Login failed'
-          set({ error: message, isLoading: false })
-          return { success: false, error: message }
-        }
-      },
-
-      updateUser: (userData) => {
-        set({ user: { ...get().user, ...userData } })
-      },
-
-      logout: () => {
-        setAuthToken(null)
-        set({ user: null, token: null, error: null })
-      },
-
-      clearError: () => set({ error: null }),
+      signOut: () => set({ user: null, token: null }),
     }),
     {
-      name: 'itera-auth',
-      partialize: (state) => ({ user: state.user, token: state.token }),
-      onRehydrateStorage: () => (state) => {
-        if (state?.token) setAuthToken(state.token)
-      },
-    }
-  )
+      name: 'itera-auth', // the old app's key, so current sessions survive
+      storage: createJSONStorage(() => safeStorage),
+      partialize: ({ user, token }) => ({ user, token }),
+    },
+  ),
 )
 
 export default useAuthStore
