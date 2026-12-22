@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
 
-const LIMIT_KB = Number(process.argv[2] ?? 200)
+const LIMIT_KB = Number(globalThis.process.argv[2] ?? 200)
 const dist = new URL('../dist/', import.meta.url)
 const manifest = JSON.parse(readFileSync(new URL('.vite/manifest.json', dist), 'utf8'))
 
@@ -21,4 +21,4 @@ if (!files.size) throw new Error('No entry in the build manifest')
 
 const kb = [...files].reduce((sum, file) => sum + gzipSync(readFileSync(new URL(file, dist))).length, 0) / 1000
 console.log(`Initial JS: ${kb.toFixed(1)} KB gzipped (limit ${LIMIT_KB} KB)`)
-if (kb > LIMIT_KB) process.exit(1)
+if (kb > LIMIT_KB) globalThis.process.exit(1)
