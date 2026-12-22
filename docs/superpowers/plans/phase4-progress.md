@@ -1,6 +1,6 @@
 # Phase 4 progress
 
-Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session D. The owner approved the look, session B2 and session C. No PR.
+Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session E2. The owner approved the look and sessions B2, C and E1. No PR.
 
 ## Done
 
@@ -94,9 +94,41 @@ title is in the approved board; long titles are cut in the step tabs; the guide 
 desktop; the no-model message names Groq and Ollama; "0 learned" in My pathways; empty ruled rows on short
 cards; the tab title is the same on every screen.
 
-## Next: session E2 (Task 12, steps 3 to 5)
+## Session E2 (2026-12-22): two fixes, review, timing, README, GIF
 
-- Timing, the whole-branch review, then `docs/demo.gif`. Owner STOP before the PR.
+| Work | Commit |
+|---|---|
+| Each screen names its browser tab; "Unit N:" is left out when N is the step's number | `5e302db` |
+| Review fixes: the guide on a hands-on step, exam-cram videos last, a tracked copy drops the author's background, signing out leaves the screen, no skip while saving | `ad6484c` |
+| Ollama counts only with its model; a plain message when there is no AI; README | `cbddcdc` |
+| `docs/demo.gif` (960x600, 21 s, 0.46 MB) near the top of the README | `16d549e` |
+
+529 backend tests pass (with `TEST_POSTGRES_URL`, none skipped), 262 frontend, lint and build clean, initial JS
+102.3 KB gzipped, six end-to-end tests pass.
+
+Review findings not changed:
+- **My pathways counts cards due now, the review box cards due by the end of today.** The plan asks for both.
+- **Anyone with the link to an unclaimed pathway can claim it.** The design is "the link is the key".
+- **The guide's link check could in theory be fooled by DNS rebinding.** It only reports whether a page answered.
+
+Timing on the rebuilt stack, AI-written pathways, one at a time (seconds):
+
+| Skill | First card | Ready | Steps | Books | Steps without video | Off topic |
+|---|---|---|---|---|---|---|
+| Public speaking | 6.5 | 14.9 | 7 | 4 | none | step 4 video is background music |
+| Video editing | 5.7 | 14.3 | 8 | 4 | none | weak: a graphic design series for titles |
+| Sourdough baking | 5.6 | 15.5 | 8 | 3 | none | none |
+| UX design | 5.4 | 15.5 | 8 | 4 | 7 | weak: a presentation design career talk |
+| Excel for a small business | 5.3 | 14.4 | 8 | 2 | none | step 6 video is Power BI; one book is SQL and Excel |
+
+Median first card 5.6 s (target under 10 s).
+
+README followed in a fresh clone with both keys empty (project `itera-readme`, ports 8090 and 8010, removed
+afterwards): Python built, sign-up and one recall worked.
+
+## Next
+
+- Owner STOP. On go: PR `phase4/frontend` into `rebuild`, titled `feat: index-card frontend`.
 
 ## Open, for the owner
 
