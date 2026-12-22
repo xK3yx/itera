@@ -45,7 +45,7 @@ describe('the print view', () => {
     await title()
     const page = document.body
     for (const text of [
-      'About 12 weeks at 5 hours a week.', 'Biology', 'https://bio.example', 'Nursing needs a licence.', 'Diploma',
+      'Learn Nursing', 'About 12 weeks at 5 hours a week.', 'Biology', 'https://bio.example', 'Nursing needs a licence.', 'Diploma',
       'three years', 'Called RN in some places.', 'Register before practising.', 'https://council.example/nurses',
       'Routes and names differ by country.', 'Goal 1', 'Point 1a', 'Point 1b', 'Point 3b', 'Hand washing', 'WHO',
       'https://video.example/1', 'Quiz one', 'https://sets.example/1', 'chapter 2', 'https://openlibrary.org/works/2',

@@ -165,7 +165,7 @@ export default function PrintPage() {
             <Button onClick={() => window.print()}>Print</Button>
           </div>
           <h1 className="text-[1.875rem] font-bold">{pathway.title}</h1>
-          <p className="text-[0.8125rem]">Learn {pathway.skill} · Itera</p>
+          <p className="text-[0.8125rem]">Learn {pathway.skill.charAt(0).toUpperCase() + pathway.skill.slice(1)} · Itera</p>
           {pathway.budget_note && <p className="mt-2">{pathway.budget_note}</p>}
           {pathway.books_pending && (
             <p role="status" className="mt-2 text-muted print:hidden">
