@@ -2,7 +2,7 @@ import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,6 +61,17 @@ async def recall(
 @router.get("/pathways/{pid}")
 async def read(pid: str, user: User = Depends(signed_in), db: AsyncSession = Depends(get_db)):
     return await service.pathway_progress(db, await service.owned_pathway(db, pid, user), user)
+
+
+@router.get("/journal")
+async def journal(
+    pathway: str | None = None,
+    before: datetime | None = None,
+    limit: int = Query(50, ge=1, le=100),
+    user: User = Depends(signed_in),
+    db: AsyncSession = Depends(get_db),
+):
+    return await service.journal(db, user, pathway, before, limit)
 
 
 @router.post("/entries/{entry_id}/feedback")

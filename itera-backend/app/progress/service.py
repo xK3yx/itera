@@ -1,6 +1,6 @@
 """Recording recalls and reporting where a learner is on each step."""
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -97,3 +97,27 @@ async def step_states(db: AsyncSession, pathway: Pathway, user: User) -> dict[st
 
 async def pathway_progress(db: AsyncSession, pathway: Pathway, user: User) -> dict:
     return {"steps": await step_states(db, pathway, user), "review_enabled": pathway.review_enabled}
+
+
+JOURNAL_FIELDS = ("id", "created_at", "pathway_id", "step_position", "step_title", "text", "built", "mark",
+                  "feedback")
+
+
+async def journal(db: AsyncSession, user: User, pid: str | None, before: datetime | None, limit: int) -> dict:
+    """The user's entries, newest first, grouped by UTC month. `before` asks for the next page."""
+    query = (select(RecallEntry, Pathway.title).join(Pathway, Pathway.id == RecallEntry.pathway_id)
+             .where(RecallEntry.user_id == user.id))
+    if pid:
+        query = query.where(RecallEntry.pathway_id == pid)
+    if before:
+        before = before.astimezone(timezone.utc) if before.tzinfo else before.replace(tzinfo=timezone.utc)
+        query = query.where(RecallEntry.created_at < before)
+    rows = (await db.execute(query.order_by(RecallEntry.created_at.desc()).limit(limit + 1))).all()
+
+    months: list[dict] = []
+    for entry, title in rows[:limit]:
+        month = entry.created_at.strftime("%Y-%m")
+        if not months or months[-1]["month"] != month:
+            months.append({"month": month, "entries": []})
+        months[-1]["entries"].append({name: getattr(entry, name) for name in JOURNAL_FIELDS} | {"pathway_title": title})
+    return {"months": months, "next_before": rows[limit - 1][0].created_at if len(rows) > limit else None}
