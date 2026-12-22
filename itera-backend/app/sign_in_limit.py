@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.usage import SignInAttempt
 from app.pathways.verify import as_utc
-from app.usage import insert_into, keyed_hash
+from app.usage import counted, insert_into, keyed_hash
 
 EMAIL_LIMIT, EMAIL_WINDOW = 10, timedelta(minutes=15)  # for one email from one address
 ADDRESS_LIMIT, ADDRESS_WINDOW = 50, timedelta(hours=1)
@@ -51,7 +51,9 @@ async def _take_back(db: AsyncSession, key: str) -> None:
 
 
 def _refuse(wait: int) -> HTTPException:
-    return HTTPException(status_code=429, detail="Too many attempts.", headers={"Retry-After": str(wait)})
+    return HTTPException(
+        status_code=429, headers={"Retry-After": str(wait)},
+        detail=f"Too many failed sign-ins. Try again in {counted(math.ceil(wait / 60), 'minute')}.")
 
 
 async def check(db: AsyncSession, email: str, address: str) -> None:

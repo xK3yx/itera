@@ -53,10 +53,13 @@ async def test_ten_failures_lock_that_email_for_the_window(client, clock):
     assert await fail(client, 10) == [401] * 10
     res = await sign_in(client, password=PASSWORD)  # even the right one
     assert res.status_code == 429
+    assert res.json()["detail"] == "Too many failed sign-ins. Try again in 15 minutes."
     assert res.headers["Retry-After"] == "900"
     clock(minutes=14)
     assert (await sign_in(client, password=PASSWORD)).status_code == 429
-    clock(minutes=1)
+    clock(seconds=30)
+    assert (await sign_in(client)).json()["detail"] == "Too many failed sign-ins. Try again in 1 minute."
+    clock(seconds=30)
     assert (await sign_in(client, password=PASSWORD)).status_code == 200
 
 
@@ -139,6 +142,8 @@ async def test_ten_new_accounts_a_day_from_one_address(client, monkeypatch):
     assert [(await new_account(client, n)).status_code for n in range(10)] == [201] * 10
     refused = await new_account(client, 10)
     assert refused.status_code == 429
+    assert refused.json()["detail"] == (
+        "10 accounts have been made from your network today, the daily limit. Try again tomorrow.")
     # A taken email gets the very same answer, so it says nothing about who has an account.
     assert (await new_account(client, 11, "new0@example.com")).json() == refused.json()
 

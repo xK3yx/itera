@@ -167,3 +167,31 @@ async def test_the_daily_job_deletes_counts_two_days_old(db_session):
     await db_session.commit()
     await jobs.prune_usage(db_session, datetime.now(timezone.utc))
     assert sorted(await db_session.scalars(select(UsageCount.day))) == [today - timedelta(days=1), today]
+
+
+async def test_each_limit_says_what_happened_and_what_still_works(env, limits):  # noqa: F811
+    await _make(env)
+    await _make(env)
+    assert (await _make(env)).json()["detail"] == (
+        "You've made 2 AI-written pathways today, the daily limit. Course pathways, recall and review still work.")
+
+
+async def test_the_guide_limit_sentence(client, db_session, limits, monkeypatch):
+    monkeypatch.setattr(limits, "daily_guide_questions", 1)
+    alice, _ = await seed(db_session, client)
+    url = f"/api/guide/pathways/{PID}"
+    await client.post(url, json={"message": "one"}, headers=alice)
+    assert (await client.post(url, json={"message": "two"}, headers=alice)).json()["detail"] == (
+        "You've asked the guide 1 question today, the daily limit. Your pathway, recall and review still work.")
+
+
+async def test_the_feedback_limit_sentence(client, db_session, limits, llm, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(limits, "daily_recall_feedback", 1)
+    alice, _, ids, first = await entry(client, db_session)
+    llm.say({"covered": [0], "missed": [1], "advice": "x"})
+    await ask(client, first, alice)
+    res = await client.post(f"/api/progress/pathways/{PID}/steps/{ids[0]}/recall",
+                            json={"text": "more", "mark": "got"}, headers=alice)
+    assert (await ask(client, res.json()["entry"]["id"], alice)).json()["detail"] == (
+        "You've had AI feedback 1 time today, the daily limit. Your self-check is saved, "
+        "and recall and review still work.")

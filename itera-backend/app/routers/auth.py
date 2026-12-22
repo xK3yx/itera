@@ -42,7 +42,9 @@ async def register(user_data: UserRegister, request: Request, db: AsyncSession =
         # Refused before the email is looked at, so the answer says nothing about it.
         ticket = await usage.take(db, "account", ACCOUNTS_PER_DAY, address, address)
         if ticket is None:
-            raise HTTPException(status_code=429, detail="Daily limit reached.")
+            raise HTTPException(status_code=429, detail=(
+                f"{ACCOUNTS_PER_DAY} accounts have been made from your network today, the daily limit. "
+                "Try again tomorrow."))
     try:
         return await _new_account(db, user_data)
     except Exception:

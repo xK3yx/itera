@@ -77,6 +77,20 @@ def _limit(kind: str, signed_in: bool) -> int:
     return {"guide": settings.daily_guide_questions, "feedback": settings.daily_recall_feedback}[kind]
 
 
+# What the learner reads at a limit.
+REACHED = {
+    "pathway": "You've made {} today, the daily limit. Course pathways, recall and review still work.",
+    "guide": "You've asked the guide {} today, the daily limit. Your pathway, recall and review still work.",
+    "feedback": "You've had AI feedback {} today, the daily limit. Your self-check is saved, "
+                "and recall and review still work.",
+}
+UNITS = {"pathway": "AI-written pathway", "guide": "question", "feedback": "time"}
+
+
+def counted(number: int, unit: str) -> str:
+    return f"{number} {unit}{'' if number == 1 else 's'}"
+
+
 async def allow(db: AsyncSession, kind: str, request: Request, user: User | None) -> dict | None:
     """Count one use of an AI feature, or answer 429. None when limits are off."""
     if not get_settings().usage_limits:
@@ -85,5 +99,5 @@ async def allow(db: AsyncSession, kind: str, request: Request, user: User | None
     limit = _limit(kind, user is not None)
     ticket = await take(db, kind, limit, f"u:{user.id}" if user else address, address)
     if ticket is None:
-        raise HTTPException(status_code=429, detail="Daily limit reached.")
+        raise HTTPException(status_code=429, detail=REACHED[kind].format(counted(limit, UNITS[kind])))
     return ticket
