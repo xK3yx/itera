@@ -70,7 +70,7 @@ export default function GuidePanel({ pid, step, open, onClose }) {
   // Follows the newest words.
   useEffect(() => {
     log.current.scrollTop = log.current.scrollHeight
-  }, [messages.length, pending?.reply, error, open])
+  }, [messages.length, pending?.reply, open])
 
   const submit = async (event) => {
     event.preventDefault()
@@ -152,10 +152,15 @@ export default function GuidePanel({ pid, step, open, onClose }) {
             )}
           </>
         )}
-        {error && <Notice tone="error">{error}</Notice>}
       </div>
 
       <form onSubmit={submit} className="border-t border-line px-4 py-3">
+        {/* By the box, where the question comes back to: in the log it can be scrolled out of sight. */}
+        {error && (
+          <Notice tone="error" className="mb-3">
+            {error}
+          </Notice>
+        )}
         <label htmlFor={`${id}-question`} className="block font-bold">
           Your question
         </label>

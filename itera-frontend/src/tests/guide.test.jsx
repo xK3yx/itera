@@ -186,7 +186,9 @@ describe('a reply', () => {
     await ask()
     await say(['token', { text: 'Half a' }])
     await act(async () => cut())
-    expect(await screen.findByRole('alert')).toHaveTextContent(DROPPED)
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(DROPPED)
+    expect(screen.getByRole('log')).not.toContainElement(alert) // by the box, never scrolled out of sight
     expect(box()).toHaveValue('What are loops?')
     expect(panel()).not.toHaveTextContent('Half a')
     expect(send()).toBeEnabled()
@@ -209,6 +211,19 @@ describe('rich text', () => {
     expect(out.querySelector('p code')).toHaveTextContent('range(3)')
     expect([...out.querySelectorAll('ul li')].map((li) => li.textContent)).toEqual(['one', 'two'])
     expect([...out.querySelectorAll('ol li')].map((li) => li.textContent)).toEqual(['first', 'second'])
+    expect(out.querySelector('pre').textContent).toBe('for i in x:\n    pass')
+  })
+
+  it('shows italics and rules, not their marks, and leaves sums alone', () => {
+    const out = show('the *Loops* lesson\n\n---\n\n2 * 3 * 4', [])
+    expect(out.querySelector('em')).toHaveTextContent('Loops')
+    expect(out.querySelector('hr')).not.toBeNull()
+    expect(out).toHaveTextContent('2 * 3 * 4')
+    expect(out).not.toHaveTextContent('---')
+  })
+
+  it('takes the fence\'s own indent off code inside a list', () => {
+    const out = show('- loop\n  ```\n  for i in x:\n      pass\n  ```', [])
     expect(out.querySelector('pre').textContent).toBe('for i in x:\n    pass')
   })
 

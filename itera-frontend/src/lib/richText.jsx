@@ -8,6 +8,7 @@ const INLINE = new RegExp(
     String.raw`\*\*(.+?)\*\*`, // 2 bold
     String.raw`\[([^\]]*)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)`, // 3 label, 4 its address
     `(${URL})`, // 5 bare address
+    String.raw`(?<![\w*])\*(?![\s*])([^*\n]+?)(?<!\s)\*(?![\w*])`, // 6 italic
   ].join('|'),
   'g',
 )
@@ -40,12 +41,13 @@ function inline(text, verified) {
   const out = []
   let from = 0
   for (const match of text.matchAll(INLINE)) {
-    const [whole, code, bold, label, target, bare] = match
+    const [whole, code, bold, label, target, bare, italic] = match
     const key = match.index
     const url = bare && trim(bare)
     out.push(text.slice(from, key))
     if (code) out.push(<code key={key} className="font-mono">{code}</code>)
     else if (bold) out.push(<strong key={key}>{inline(bold, verified)}</strong>)
+    else if (italic) out.push(<em key={key}>{inline(italic, verified)}</em>)
     else out.push(address(target ?? url, label, verified, key))
     from = key + (bare ? url.length : whole.length)
   }
@@ -58,16 +60,20 @@ function blocks(text) {
   let open = null // the block still taking lines
   const start = (block) => out.push((open = block))
   for (const line of text.split('\n')) {
-    const fence = /^\s*```/.test(line)
+    const fence = line.match(/^(\s*)```/)
     if (open?.type === 'pre') {
       if (fence) open = null
-      else open.lines.push(line)
+      else open.lines.push(line.startsWith(open.indent) ? line.slice(open.indent.length) : line)
       continue
     }
     const bullet = line.match(/^\s*[-*]\s+(.*)/)
     const numbered = line.match(/^\s*(\d+)[.)]\s+(.*)/)
     const heading = line.match(/^#{1,6}\s+(.*)/)
-    if (fence) start({ type: 'pre', lines: [] })
+    if (fence) start({ type: 'pre', lines: [], indent: fence[1] })
+    else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+      start({ type: 'hr', lines: [] })
+      open = null
+    }
     else if (bullet || numbered) {
       const type = bullet ? 'ul' : 'ol'
       if (open?.type !== type) start({ type, lines: [], start: numbered ? Number(numbered[1]) : undefined })
@@ -88,6 +94,7 @@ function blocks(text) {
 export function richText(text, links) {
   const verified = links ? new Set(links.filter((l) => l.verified && /^https?:\/\//.test(l.url)).map((l) => l.url)) : null
   return blocks(text).map((block, i) => {
+    if (block.type === 'hr') return <hr key={i} className="mt-2 border-line" />
     if (block.type === 'pre') {
       return (
         <pre key={i} className="mt-2 overflow-x-auto bg-tab p-2 font-mono text-[0.8125rem] first:mt-0">
