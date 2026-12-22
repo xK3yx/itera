@@ -13,3 +13,11 @@ class RecallRequest(BaseModel):
 
 class ReviewSwitch(BaseModel):
     review_enabled: bool
+
+
+class Checks(BaseModel):
+    done: list[int] = Field(max_length=200)  # problem-set indexes
+
+
+class CheckImport(BaseModel):
+    steps: dict[str, list[int]]  # step id -> problem-set indexes

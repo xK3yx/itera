@@ -140,3 +140,13 @@ async def due_cards(db: AsyncSession, user: User, now: datetime, limit: int) -> 
     } for card, title, step in rows]
     next_due_at = None if due else await db.scalar(scheduled(func.min(ReviewCard.due_at)))
     return {"due": due, "next_due_at": next_due_at}
+
+
+async def set_checks(
+    db: AsyncSession, pathway: Pathway, step: PathwayStep, user: User, done: list[int], merge: bool = False,
+) -> list[int]:
+    """Replace the step's ticks, or with `merge` add to them. The caller commits."""
+    row = await _locked_row(db, StepCheck, user, pathway, step, done=[])
+    row.done = sorted({*done, *(row.done if merge else [])})
+    await db.flush()
+    return row.done

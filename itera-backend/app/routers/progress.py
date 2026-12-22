@@ -8,13 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
 from app.middleware.auth_middleware import get_optional_user
-from app.models.pathway import PathwayStep
+from app.models.pathway import Pathway, PathwayStep
 from app.models.progress import RecallEntry
 from app.models.user import User
 from app.pathways import service as pathways
 from app.progress import service
 from app.progress.feedback import grade
-from app.schemas.progress import RecallRequest, ReviewSwitch
+from app.schemas.progress import CheckImport, Checks, RecallRequest, ReviewSwitch
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/progress", tags=["Progress"])
@@ -35,6 +35,13 @@ def now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def find_step(pathway: Pathway, step_id: UUID) -> PathwayStep:
+    step = next((s for s in pathway.steps if str(s.id) == str(step_id)), None)
+    if step is None:
+        raise HTTPException(status_code=404, detail="Step not found")
+    return step
+
+
 @router.post("/pathways/{pid}/steps/{step_id}/recall", status_code=201)
 async def recall(
     pid: str,
@@ -44,9 +51,7 @@ async def recall(
     db: AsyncSession = Depends(get_db),
 ):
     pathway = await service.owned_pathway(db, pid, user)
-    step = next((s for s in pathway.steps if str(s.id) == str(step_id)), None)
-    if step is None:
-        raise HTTPException(status_code=404, detail="Step not found")
+    step = find_step(pathway, step_id)
     if pathway.status != "ready":
         # A failed build deletes its steps, and journal entries would go with them.
         raise HTTPException(status_code=409, detail="This pathway isn't ready yet")
@@ -65,6 +70,33 @@ async def recall(
 @router.get("/pathways/{pid}")
 async def read(pid: str, user: User = Depends(signed_in), db: AsyncSession = Depends(get_db)):
     return await service.pathway_progress(db, await service.owned_pathway(db, pid, user), user)
+
+
+@router.put("/pathways/{pid}/steps/{step_id}/checks")
+async def put_checks(pid: str, step_id: UUID, request: Checks, user: User = Depends(signed_in),
+                     db: AsyncSession = Depends(get_db)):
+    pathway = await service.owned_pathway(db, pid, user)
+    step = find_step(pathway, step_id)
+    if any(not 0 <= n < len(step.problem_sets) for n in request.done):
+        raise HTTPException(status_code=422, detail="This step has no problem set with that number")
+    done = await service.set_checks(db, pathway, step, user, request.done)
+    await db.commit()
+    return {"done": done}
+
+
+@router.post("/pathways/{pid}/checks/import")
+async def import_checks(pid: str, request: CheckImport, user: User = Depends(signed_in),
+                        db: AsyncSession = Depends(get_db)):
+    """Ticks made in the browser before signing up. Stale steps and numbers are skipped, nothing is removed."""
+    pathway = await service.owned_pathway(db, pid, user)
+    merged = {}
+    for step in pathway.steps:
+        ticks = request.steps.get(str(step.id))
+        if ticks is not None:
+            ticks = [n for n in ticks if 0 <= n < len(step.problem_sets)]
+            merged[str(step.id)] = await service.set_checks(db, pathway, step, user, ticks, merge=True)
+    await db.commit()
+    return {"steps": merged}
 
 
 @router.patch("/pathways/{pid}")
