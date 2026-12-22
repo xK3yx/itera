@@ -96,7 +96,7 @@ def book_payload(book) -> dict:
 
 def _step_row(pid: str, position: int, draft: StepDraft) -> PathwayStep:
     fields = asdict(draft)
-    del fields["videos"]
+    del fields["videos"], fields["task"]
     return PathwayStep(pathway_id=pid, position=position, **fields)
 
 

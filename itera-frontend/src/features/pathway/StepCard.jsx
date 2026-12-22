@@ -42,6 +42,21 @@ function Resource({ resource, live }) {
   )
 }
 
+// The one thing to do by hand, on a step with nothing else to practise with. No link, so the words tick the box.
+function Task({ task, ticks }) {
+  const { done = [], toggle } = ticks
+  const ticked = done.includes(0)
+  return (
+    <fieldset className="min-w-0">
+      <legend className="font-bold leading-[34px]">Practice</legend>
+      <label className="flex cursor-pointer items-start pointer-coarse:min-h-[68px]">
+        <input type="checkbox" checked={ticked} onChange={() => toggle(0)} className="mt-[7px] mr-4 size-5 shrink-0 accent-action" />
+        <span className={`min-w-0 ${ticked ? 'text-muted line-through' : ''}`}>{task}</span>
+      </label>
+    </fieldset>
+  )
+}
+
 function ProblemSets({ sets, ticks }) {
   const { done = [], toggle } = ticks ?? {}
   return (
@@ -114,7 +129,11 @@ export function CardFace({ step, ticks, children }) {
           </div>
           {second && (
             <div className="min-w-0">
-              {step.problem_sets.length > 0 && <ProblemSets sets={step.problem_sets} ticks={ticks} />}
+              {step.problem_sets[0]?.task ? (
+                <Task task={step.problem_sets[0].name} ticks={ticks} />
+              ) : (
+                step.problem_sets.length > 0 && <ProblemSets sets={step.problem_sets} ticks={ticks} />
+              )}
               {step.book && (
                 <>
                   <h3 className="font-bold leading-[34px]">Read alongside</h3>

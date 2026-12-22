@@ -528,3 +528,57 @@ async def test_the_title_is_plain(llm, written, shown):
     fake = llm(_outline(title=written))
     assert (await outline("nursing", {"text": "nursing"}))["title"] == shown
     assert "plain" in fake.text()
+
+
+TASK = "Photograph one person by a window and again facing it, then compare the two"
+
+
+def _tasked(task=TASK, titles=None):
+    reply = _outline(titles)
+    for step in reply["steps"]:
+        step["task"] = task
+    return reply
+
+
+def _tasks(draft):
+    return [[s["name"] for s in step.problem_sets if s.get("task")] for step in draft.steps]
+
+
+async def test_a_step_with_nothing_to_practise_gets_the_hands_on_task(db_session, llm):
+    llm(_tasked())
+    draft, _ = await _build(db_session, {"text": "portrait photography"})
+    assert [s.problem_sets for s in draft.steps] == [[{"name": TASK, "task": True}]] * 6
+
+
+async def test_problem_sets_and_practice_links_replace_the_task(db_session, llm):
+    llm(_tasked(titles=["File I/O", "Topic 2", "Topic 3", "Topic 4", "Topic 5", "Topic 6"]))
+    course = Course(id="cs50p", title="CS50P", institution="Harvard", tags=["python"])
+    unit = CourseUnit(position=1, title="File I/O", url="https://c.example/io",
+                      problem_sets=[{"name": "Lines", "url": "https://c.example/lines"}])
+    draft, _ = await _build(db_session, {"text": "python"}, courses=[course], units={"cs50p": [unit]})
+    # Every step matches the Exercism tag and a link is shown once, so only the first step has it.
+    assert [bool(t) for t in _tasks(draft)] == [False, True, True, True, True, True]
+    assert draft.steps[0].problem_sets == unit.problem_sets
+
+
+@pytest.mark.parametrize("written, stored", [
+    ("", None), (None, None), (["a list"], None), ("  Sketch a pear.  ", "Sketch a pear."),
+])
+async def test_the_task_is_optional_and_tidied(llm, written, stored):
+    llm(_tasked(written))
+    result = await outline("drawing", {"text": "drawing"})
+    assert result["steps"][0]["task"] == (stored or "")
+
+
+async def test_a_long_task_is_cut_at_a_word(llm):
+    llm(_tasked("sketch " * 40))
+    task = (await outline("drawing", {"text": "drawing"}))["steps"][0]["task"]
+    assert len(task) <= 160 and task.endswith("sketch\u2026")
+
+
+async def test_the_prompt_asks_for_a_safe_task_with_what_they_have(llm):
+    fake = llm(_outline())
+    await outline("nursing", {"text": "nursing"})
+    prompt = fake.text()
+    assert '"task"' in prompt and "160" in prompt and "at home" in prompt
+    assert "unsafe" in prompt and "observation" in prompt

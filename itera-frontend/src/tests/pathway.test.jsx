@@ -215,6 +215,23 @@ describe('problem-set ticks', () => {
   })
 })
 
+describe('a hands-on task', () => {
+  const task = 'Photograph one person by a window, then facing it, and compare the two'
+  const tasked = step(1, { problem_sets: [{ name: task, task: true }] })
+
+  it('sits under Practice with a box and no link, and is ticked like a problem set', async () => {
+    serve(pathway({ steps: [tasked] }))
+    const { user } = renderApp('/p/abc/step/1')
+    const shown = await card()
+    const practice = within(shown).getByRole('group', { name: 'Practice' })
+    expect(within(practice).queryByRole('link')).not.toBeInTheDocument()
+    expect(within(shown).queryByRole('group', { name: 'Problem sets' })).not.toBeInTheDocument()
+    await user.click(within(practice).getByText(task))
+    expect(within(practice).getByRole('checkbox', { name: task })).toBeChecked()
+    expect(read('itera-checks', {})).toEqual({ abc: { s1: [0] } })
+  })
+})
+
 // Review Focus 5.
 describe('a long pathway', () => {
   const long = Array.from({ length: 32 }, (_, n) => step(n + 1))

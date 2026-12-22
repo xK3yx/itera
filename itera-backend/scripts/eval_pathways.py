@@ -58,7 +58,7 @@ def _texts(step: dict) -> list[str]:
 
 
 def _urls(result: dict) -> list[str]:
-    return [r["url"] for s in result["steps"] for r in [*s["resources"], *s["problem_sets"]]]
+    return [r["url"] for s in result["steps"] for r in [*s["resources"], *s["problem_sets"]] if "url" in r]
 
 
 def _built(result: dict) -> tuple[str, bool, str]:

@@ -199,3 +199,16 @@ async def test_the_app_starts_jobs_only_when_enabled(monkeypatch, enabled):
     async with lifespan(app):
         await asyncio.sleep(0)
         assert started.is_set() is enabled
+
+
+async def test_a_hands_on_task_survives_the_link_sweep(db_session):
+    task = {"name": "Photograph a friend by a window", "task": True}
+    db_session.add(_pathway("p2", steps=[PathwayStep(
+        position=1, title="t", goal="g", hours=1, problem_sets=[task],
+        resources=[_resource("video", "https://x.example/video")])]))
+    await db_session.commit()
+    async with _client(lambda r: httpx.Response(404 if r.url.path == "/video" else 200)) as client:
+        await jobs.sweep_links(db_session, client)
+
+    step = await _step(db_session)
+    assert step.resources == [] and step.problem_sets == [task]

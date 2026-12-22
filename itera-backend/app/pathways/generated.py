@@ -30,6 +30,7 @@ ATTEMPTS = 2
 FILL_AT_ONCE = 3
 VIDEO_TIMEOUT_S = 5.0  # a video is optional; the first step must appear within 10 s
 VIDEOS_KEPT = 5  # per search, so later steps have one that no earlier step used
+TASK_MAX = 160
 
 # languages_in() needs "C programming"; these are the other ways a step title teaches C.
 _BARE_C = re.compile(
@@ -58,6 +59,16 @@ class _Step(BaseModel):
     hours: float = Field(gt=0, le=500)
     key_points: list[str] = Field(min_length=3)
     reading_titles: list[str] = []
+    task: str = ""
+
+    @field_validator("task", mode="before")
+    @classmethod
+    def _short_task(cls, value):
+        """Optional: a bad one is left out, a long one cut at a word, neither fails the plan."""
+        task = value.strip() if isinstance(value, str) else ""
+        if len(task) <= TASK_MAX:
+            return task
+        return task[:TASK_MAX].rsplit(" ", 1)[0].rstrip(" ,;:.") + "\u2026"
 
     @field_validator("key_points")
     @classmethod
@@ -122,9 +133,13 @@ def _messages(skill: str, request: dict) -> list[dict]:
             f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. {stack}"
             "For each step give up to 2 short titles of encyclopedia articles about its topic. "
             "The title is a plain name for what they will learn, without words like \"Self-Study Pathway\". "
+            f'Give each step one concrete "task", at most {TASK_MAX} characters, that they can do at home '
+            "with what they have. Never set a task that is unsafe to do untrained (clinical, electrical and "
+            "the like): give a paper or observation task instead. "
             "Do not write any web addresses. Reply with JSON only: "
             '{"title": "...", "steps": [{"title": "...", "goal": "one line", "hours": 8, '
-            '"key_points": ["3 to 6 short points"], "reading_titles": ["Article title"]}]}'
+            '"key_points": ["3 to 6 short points"], "reading_titles": ["Article title"], '
+            '"task": "one thing to do"}]}'
         )},
         {"role": "user", "content": "\n".join(lines)},
     ]
@@ -251,9 +266,16 @@ async def fill_step(
     return StepDraft(
         title=step["title"], goal=step["goal"], hours=step["hours"], key_points=list(step["key_points"]),
         resources=resources, problem_sets=[s for s in problem_sets if alive[s["url"]]],
+        task=step.get("task", ""),
         videos=[{"kind": "video", "title": v["title"], "url": v["url"], "source": v.get("channel") or "YouTube"}
                 for v in videos if alive[v["url"]]],
     )
+
+
+def _add_task(draft: StepDraft) -> None:
+    """The outline's hands-on task, for a step with no problem sets and no practice link. It is ticked like one."""
+    if draft.task and not draft.problem_sets and not any(r["kind"] == "practice" for r in draft.resources):
+        draft.problem_sets = [{"name": draft.task, "task": True}]
 
 
 def _add_video(draft: StepDraft, used: set[str]) -> None:
@@ -300,6 +322,7 @@ async def build_generated(
             draft.resources = [r for r in draft.resources if r["url"] not in seen and not seen.add(r["url"])]
             draft.problem_sets = [s for s in draft.problem_sets if s["url"] not in seen and not seen.add(s["url"])]
             _add_video(draft, watched)
+            _add_task(draft)
             steps.append(draft)
             async with lock:
                 await on_step(position, draft)

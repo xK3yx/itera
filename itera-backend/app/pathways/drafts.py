@@ -15,6 +15,7 @@ class StepDraft:
     problem_sets: list[dict] = field(default_factory=list)
     book: dict | None = None
     videos: list[dict] = field(default_factory=list)  # live candidates, best first; not saved
+    task: str = ""  # hands-on practice, used when there is nothing else to practise with; not saved as is
 
 
 @dataclass
