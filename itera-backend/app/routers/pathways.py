@@ -12,6 +12,7 @@ from app.models.pathway import Pathway, PathwayBook, PathwayStep, new_public_id
 from app.models.user import User
 from app.pathways import service
 from app.pathways.stream import broadcaster
+from app.progress.service import pathway_progress
 from app.schemas.pathways import ClaimRequest, PathwayRequest
 
 router = APIRouter(prefix="/api/pathways", tags=["Pathways"])
@@ -84,6 +85,7 @@ async def read(pid: str, user: User | None = Depends(get_optional_user), db: Asy
         "books": [service.book_payload(b) for b in pathway.books],
         "books_pending": pathway.status == "ready" and broadcaster.active(pid),
         "owned_by_me": _owns(user, pathway),
+        "progress": await pathway_progress(db, pathway, user) if _owns(user, pathway) else None,
     }
 
 

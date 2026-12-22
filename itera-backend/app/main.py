@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app import jobs
 from app.config import get_settings
-from app.routers import admin, auth, pathways, users
+from app.routers import admin, auth, guide, pathways, progress, users
 
 APP_VERSION = "3.2.0"
 
@@ -49,6 +49,8 @@ app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(admin.router)
 app.include_router(pathways.router)
+app.include_router(progress.router)
+app.include_router(guide.router)
 
 
 @app.get("/health")

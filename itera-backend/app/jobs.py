@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from app.models.catalogue import Course
 from app.models.link_check import LinkCheck
 from app.models.pathway import Pathway, PathwayBook, PathwayStep
+from app.models.progress import StepCheck
 from app.pathways import service
 from app.pathways.anchored import FALLBACK_NOTE
 from app.pathways.books import CACHE_FOR, find_books, reading_cache_key
@@ -53,8 +54,11 @@ async def _checks(db: AsyncSession, urls: list[str]) -> dict[str, tuple]:
     return found
 
 
-def _repair(pathway: Pathway, dead: set[str], course: Course | None) -> None:
-    """The builder's rule: a dead lecture falls back to the course page, anything else goes."""
+def _repair(pathway: Pathway, dead: set[str], course: Course | None) -> dict:
+    """The builder's rule: a dead lecture falls back to the course page, anything else goes.
+
+    Returns {step id: {old problem-set number: new one}} for the steps that lost a problem set."""
+    renumbered = {}
     for step in pathway.steps:
         resources = []
         for resource in step.resources or []:
@@ -64,14 +68,26 @@ def _repair(pathway: Pathway, dead: set[str], course: Course | None) -> None:
                 resources.append({**resource, "url": course.url, "note": FALLBACK_NOTE})
         if resources != step.resources:
             step.resources = resources
-        problem_sets = [s for s in step.problem_sets or [] if s["url"] not in dead]
-        if problem_sets != step.problem_sets:
-            step.problem_sets = problem_sets
+        kept = [(n, s) for n, s in enumerate(step.problem_sets or []) if s["url"] not in dead]
+        if len(kept) != len(step.problem_sets or []):
+            step.problem_sets = [s for _, s in kept]
+            renumbered[step.id] = {old: new for new, (old, _) in enumerate(kept)}
     before = [item for item in pathway.before_you_start or [] if item["url"] not in dead]
     if before != pathway.before_you_start:
         pathway.before_you_start = before
     if pathway.next_course and pathway.next_course["url"] in dead:
         pathway.next_course = None
+    return renumbered
+
+
+async def _move_ticks(db: AsyncSession, renumbered: dict) -> None:
+    """Ticks are stored by number, so they move with their problem sets."""
+    if not renumbered:
+        return
+    rows = await db.scalars(select(StepCheck).where(StepCheck.step_id.in_(list(renumbered))).with_for_update())
+    for row in rows:
+        new = renumbered[row.step_id]
+        row.done = [new[n] for n in row.done if n in new]
 
 
 async def sweep_links(db: AsyncSession, client: httpx.AsyncClient) -> int:
@@ -105,8 +121,10 @@ async def sweep_links(db: AsyncSession, client: httpx.AsyncClient) -> int:
 
     dead = {url for url, (ok, status, _) in known.items() if _definitely_dead(ok, status)}
     if dead:
+        renumbered = {}
         for pathway in pathways:
-            _repair(pathway, dead, courses.get(pathway.course_id))
+            renumbered.update(_repair(pathway, dead, courses.get(pathway.course_id)))
+        await _move_ticks(db, renumbered)
         await db.commit()
     return len(stale)
 

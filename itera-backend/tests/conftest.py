@@ -59,7 +59,8 @@ _patch_postgres_types()
 
 @pytest_asyncio.fixture
 async def db_session():
-    engine = create_async_engine(TEST_DATABASE_URL, echo=False)
+    # SQLite returns the patched UUIDs as str, so SQLAlchemy can't match a batched insert's rows back.
+    engine = create_async_engine(TEST_DATABASE_URL, echo=False, use_insertmanyvalues=False)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
