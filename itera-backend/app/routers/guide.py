@@ -4,11 +4,12 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import usage
 from app.database import AsyncSessionLocal, get_db
 from app.guide import context, suggest
 from app.models.message import Message
@@ -82,7 +83,7 @@ def _event(kind: str, **data) -> str:
     return f"event: {kind}\ndata: {json.dumps({'type': kind, **data})}\n\n"
 
 
-async def _answer(chat_id: uuid.UUID, order: int, messages: list[dict]):
+async def _answer(chat_id: uuid.UUID, order: int, messages: list[dict], ticket: dict | None):
     async with session_factory() as db:
         raw, held = [], suggest.StreamFilter()
         try:
@@ -92,6 +93,7 @@ async def _answer(chat_id: uuid.UUID, order: int, messages: list[dict]):
                     yield _event("token", text=shown)
         except Exception as e:  # noqa: BLE001 - the stream has started, so say it in the stream
             logger.exception("[Guide] chat %s: the model failed", chat_id)
+            await usage.give_back(db, ticket)
             await db.commit()  # keep the call log
             yield _event("error", message=str(e) if isinstance(e, DailyLimitError) else FAILED)
             return
@@ -121,7 +123,8 @@ async def available():
 
 
 @router.post("/pathways/{pid}")
-async def ask(pid: str, request: GuideMessage, user: User = Depends(signed_in), db: AsyncSession = Depends(get_db)):
+async def ask(pid: str, request: GuideMessage, http: Request, user: User = Depends(signed_in),
+              db: AsyncSession = Depends(get_db)):
     pathway = await progress.owned_pathway(db, pid, user)
     if not await pathways.llm_available():
         raise HTTPException(status_code=503, detail=NO_MODEL)
@@ -132,14 +135,21 @@ async def ask(pid: str, request: GuideMessage, user: User = Depends(signed_in), 
         select(RecallEntry).where(RecallEntry.user_id == user.id, RecallEntry.pathway_id == pathway.id)
         .order_by(RecallEntry.created_at.desc()).limit(RECENT_CHECKS)))
     about = context.build(pathway, states, recent, request.include_notes, request.step_id)
-    chat_id, history, order = await _ask(db, pathway, user, request.message)
-    messages = [
-        {"role": "system", "content": f"{SYSTEM}\n{about}"},
-        *({"role": m.role, "content": m.content} for m in history),
-        {"role": "user", "content": request.message},
-    ]
-    await db.commit()
-    return StreamingResponse(_answer(chat_id, order, messages), media_type="text/event-stream",
+    ticket = await usage.allow(db, "guide", http, user)  # before the question is saved: a refused one isn't
+    try:
+        chat_id, history, order = await _ask(db, pathway, user, request.message)
+        messages = [
+            {"role": "system", "content": f"{SYSTEM}\n{about}"},
+            *({"role": m.role, "content": m.content} for m in history),
+            {"role": "user", "content": request.message},
+        ]
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        await usage.give_back(db, ticket)
+        await db.commit()
+        raise
+    return StreamingResponse(_answer(chat_id, order, messages, ticket), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 

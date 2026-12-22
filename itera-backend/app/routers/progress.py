@@ -2,10 +2,11 @@ import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import usage
 from app.database import get_db
 from app.middleware.auth_middleware import get_optional_user
 from app.models.pathway import Pathway, PathwayStep
@@ -128,7 +129,8 @@ async def journal(
 
 
 @router.post("/entries/{entry_id}/feedback")
-async def feedback(entry_id: UUID, user: User = Depends(signed_in), db: AsyncSession = Depends(get_db)):
+async def feedback(entry_id: UUID, http: Request, user: User = Depends(signed_in),
+                   db: AsyncSession = Depends(get_db)):
     entry = await db.scalar(select(RecallEntry).where(RecallEntry.id == entry_id, RecallEntry.user_id == user.id))
     if entry is None:
         raise HTTPException(status_code=404, detail="Entry not found")
@@ -139,11 +141,13 @@ async def feedback(entry_id: UUID, user: User = Depends(signed_in), db: AsyncSes
     step = await db.scalar(select(PathwayStep).where(PathwayStep.id == entry.step_id))
     if not step.key_points:
         raise HTTPException(status_code=409, detail="This step has no key points to compare with")
+    ticket = await usage.allow(db, "feedback", http, user)
     await db.commit()  # hand the connection back while the model works
     try:
         entry.feedback = await grade(step.key_points, entry.text, entry.built, db=db)
     except Exception as e:  # noqa: BLE001 - whatever went wrong, the learner must be told
         logger.exception("[Feedback] entry %s failed", entry_id)
+        await usage.give_back(db, ticket)
         await db.commit()  # keep the call log
         if isinstance(e, DailyLimitError):
             raise HTTPException(status_code=429, detail=str(e)) from None

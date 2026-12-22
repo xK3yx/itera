@@ -1,6 +1,7 @@
 """Create pathways, build them in the background, and report their progress."""
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict
 from weakref import WeakKeyDictionary
 
@@ -9,6 +10,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app import usage
 from app.config import get_settings
 from app.database import AsyncSessionLocal
 from app.models.catalogue import Course
@@ -69,18 +71,28 @@ async def load_courses(db: AsyncSession) -> list[Course]:
     return list((await db.execute(select(Course).options(selectinload(Course.units)))).scalars())
 
 
-async def create_pathway(db: AsyncSession, request: PathwayRequest, owner_id) -> Pathway:
-    """Save a "building" pathway and start the build. Raises NoGeneratorError before saving."""
+async def create_pathway(db: AsyncSession, request: PathwayRequest, owner_id,
+                         count_ai: Callable[[], Awaitable[dict | None]]) -> Pathway:
+    """Save a "building" pathway and start the build. Raises NoGeneratorError before saving.
+
+    `count_ai` counts a pathway the AI has to write, before anything is saved or asked."""
     match, text, _ = await match_request(request.text, request.background, await load_courses(db), None)
     if match.course_id is None and not await llm_available():
         raise NoGeneratorError(text)
+    ticket = None if match.course_id else await count_ai()
     pathway = Pathway(
         id=new_public_id(), owner_id=owner_id, skill=normalise_skill(text) or text,
         request=request.model_dump(exclude_none=True), title=text, status="building",
-        kind="anchored" if match.course_id else "generated",
+        kind="anchored" if match.course_id else "generated", usage_hold=ticket,
     )
-    db.add(pathway)
-    await db.commit()  # the build reads it on another connection
+    try:
+        db.add(pathway)
+        await db.commit()  # the build reads it on another connection
+    except Exception:
+        await db.rollback()
+        await usage.give_back(db, ticket)
+        await db.commit()
+        raise
     broadcaster.open(pathway.id)
     task = asyncio.create_task(_build(pathway.id))
     tasks.add(task)
@@ -124,6 +136,7 @@ def _finish_fields(pathway: Pathway, draft: PathwayDraft) -> None:
                  "formal_route", "formal_route_collapsed"):
         setattr(pathway, name, getattr(draft, name))
     pathway.status = "ready"
+    pathway.usage_hold = None  # built, so it stays counted
 
 
 async def _build(pid: str) -> None:
@@ -227,6 +240,13 @@ async def _add_late_books(db, client, pid: str, course: Course, rows: list[Pathw
         await db.rollback()
 
 
+async def _give_back_holds(db: AsyncSession, ids: list[str]) -> None:
+    """A build that failed doesn't count against the daily limit."""
+    holds = await db.scalars(select(Pathway.usage_hold).where(Pathway.id.in_(ids)).with_for_update())
+    for hold in holds:
+        await usage.give_back(db, hold)
+
+
 async def _fail(pid: str, message: str) -> None:
     """Never leave half a pathway behind, or one stuck "building"."""
     for attempt in (1, 2, 3):
@@ -234,7 +254,9 @@ async def _fail(pid: str, message: str) -> None:
             async with session_factory() as db:
                 await db.execute(delete(PathwayStep).where(PathwayStep.pathway_id == pid))
                 await db.execute(delete(PathwayBook).where(PathwayBook.pathway_id == pid))
-                await db.execute(update(Pathway).where(Pathway.id == pid).values(status="failed", error=message))
+                await _give_back_holds(db, [pid])
+                await db.execute(update(Pathway).where(Pathway.id == pid)
+                                 .values(status="failed", error=message, usage_hold=None))
                 await db.commit()
             break
         except Exception:  # noqa: BLE001 - startup fails whatever is still "building"
@@ -249,8 +271,9 @@ async def fail_interrupted(db: AsyncSession) -> int:
     ids = [pid for pid in ids if not broadcaster.active(pid)]
     if ids:
         await db.execute(delete(PathwayStep).where(PathwayStep.pathway_id.in_(ids)))
+        await _give_back_holds(db, ids)
         await db.execute(update(Pathway).where(Pathway.id.in_(ids))
-                         .values(status="failed", error=INTERRUPTED_MESSAGE))
+                         .values(status="failed", error=INTERRUPTED_MESSAGE, usage_hold=None))
         await db.commit()
     return len(ids)
 

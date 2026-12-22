@@ -4,7 +4,7 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import ValidationError
+from pydantic import Field, ValidationError
 from pydantic_settings import BaseSettings
 
 from app.env_files import SECRET_KEYS, ensure_local_secrets, read_env_file
@@ -55,6 +55,13 @@ class Settings(BaseSettings):
 
     # YouTube
     youtube_api_key: str = ""
+
+    # Daily limits per person (UTC), for hosting Itera for others. Off at home: the keys are your own.
+    usage_limits: bool = False
+    daily_pathways_signed_in: int = Field(default=5, ge=1)
+    daily_pathways_signed_out: int = Field(default=2, ge=1)
+    daily_guide_questions: int = Field(default=20, ge=1)
+    daily_recall_feedback: int = Field(default=20, ge=1)
 
     # JWT
     jwt_secret_key: str
