@@ -1,6 +1,7 @@
 """The second Groq model, and what the learner is told when both have used up their day."""
 import json
 from functools import partial
+from types import SimpleNamespace
 
 import httpx
 import openai
@@ -66,7 +67,8 @@ def groq(monkeypatch):
     monkeypatch.setattr(llm_tracker, "get_settings", lambda: settings)
     monkeypatch.setattr(llm_client, "DefaultAsyncHttpxClient",
                         partial(openai.DefaultAsyncHttpxClient, transport=httpx.MockTransport(fake.handle)))
-    monkeypatch.setattr(llm_client.time, "monotonic", clock)
+    # Only this module's clock: the event loop reads time.monotonic too, and would never wake from a retry's wait.
+    monkeypatch.setattr(llm_client, "time", SimpleNamespace(monotonic=clock))
 
     async def no_ollama(*args):
         raise ConnectionError("no Ollama here")
