@@ -110,9 +110,9 @@ async def switch_review(pid: str, request: ReviewSwitch, user: User = Depends(si
 
 
 @router.get("/review/due")
-async def review_due(limit: int = Query(20, ge=1, le=50), user: User = Depends(signed_in),
-                     db: AsyncSession = Depends(get_db)):
-    return await service.due_cards(db, user, now(), limit)
+async def review_due(limit: int = Query(20, ge=1, le=50), by: datetime | None = None,
+                     user: User = Depends(signed_in), db: AsyncSession = Depends(get_db)):
+    return await service.due_cards(db, user, now(), limit, by)
 
 
 @router.get("/journal")

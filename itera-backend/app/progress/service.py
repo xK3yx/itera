@@ -1,6 +1,6 @@
 """Recording recalls and reporting where a learner is on each step."""
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -11,7 +11,7 @@ from app.models.pathway import Pathway, PathwayStep
 from app.models.progress import RecallEntry, ReviewCard, StepCheck
 from app.models.user import User
 from app.pathways.service import get_pathway
-from app.progress.leitner import CardState, apply_mark, step_state
+from app.progress.leitner import INTERVALS, CardState, apply_mark, step_state
 
 ENTRY_FIELDS = ("id", "pathway_id", "step_id", "step_position", "step_title", "text", "built", "mark", "feedback",
                 "created_at")
@@ -123,23 +123,63 @@ async def journal(db: AsyncSession, user: User, pid: str | None, before: datetim
     return {"months": months, "next_before": rows[limit - 1][0].created_at if len(rows) > limit else None}
 
 
-async def due_cards(db: AsyncSession, user: User, now: datetime, limit: int) -> dict:
-    """Cards to review, oldest first. When none are, when the next one will be."""
-    def scheduled(*columns):
+async def due_cards(db: AsyncSession, user: User, now: datetime, limit: int, by: datetime | None = None) -> dict:
+    """Cards to review, oldest first, with the totals per box. When none are due, when the next one will be.
+
+    `by` asks for what will be due by then, such as the end of the learner's day: at most 24 hours ahead.
+    """
+    cutoff = now
+    if by:
+        by = by.astimezone(timezone.utc) if by.tzinfo else by.replace(tzinfo=timezone.utc)
+        cutoff = max(now, min(by, now + timedelta(hours=24)))
+
+    def reviewing(*columns):
         return (select(*columns).select_from(ReviewCard).join(Pathway, Pathway.id == ReviewCard.pathway_id)
-                .where(ReviewCard.user_id == user.id, ReviewCard.learned_at.is_(None), Pathway.review_enabled))
+                .where(ReviewCard.user_id == user.id, Pathway.review_enabled))
+
+    def scheduled(*columns):
+        return reviewing(*columns).where(ReviewCard.learned_at.is_(None))
 
     rows = (await db.execute(
         scheduled(ReviewCard, Pathway.title, PathwayStep)
         .join(PathwayStep, PathwayStep.id == ReviewCard.step_id)
-        .where(ReviewCard.due_at <= now).order_by(ReviewCard.due_at, PathwayStep.position).limit(limit)
+        .where(ReviewCard.due_at <= cutoff).order_by(ReviewCard.due_at, PathwayStep.position).limit(limit)
     )).all()
     due = [{
         "pathway_id": card.pathway_id, "pathway_title": title, "step_id": card.step_id, "step_title": step.title,
         "key_points": step.key_points, "box": card.box, "due_at": card.due_at,
     } for card, title, step in rows]
+    counts = {box: (cards, waiting) for box, cards, waiting in await db.execute(
+        scheduled(ReviewCard.box, func.count(), func.count().filter(ReviewCard.due_at <= cutoff))
+        .group_by(ReviewCard.box)
+    )}
+    boxes = [{"box": box, "cards": counts.get(box, (0, 0))[0], "due": counts.get(box, (0, 0))[1]} for box in INTERVALS]
+    learned = await db.scalar(reviewing(func.count()).where(ReviewCard.learned_at.is_not(None)))
     next_due_at = None if due else await db.scalar(scheduled(func.min(ReviewCard.due_at)))
-    return {"due": due, "next_due_at": next_due_at}
+    return {"due": due, "next_due_at": next_due_at, "total_due": sum(b["due"] for b in boxes), "learned": learned,
+            "boxes": boxes}
+
+
+async def pathway_totals(db: AsyncSession, user: User, now: datetime) -> dict[str, dict]:
+    """Per pathway id: steps recalled and learned, and cards due now. Pathways with neither are absent."""
+    totals: dict[str, dict] = {}
+
+    def row(pid):
+        return totals.setdefault(pid, {"recalled": 0, "learned": 0, "due": 0})
+
+    for pid, steps in await db.execute(
+        select(RecallEntry.pathway_id, func.count(RecallEntry.step_id.distinct()))
+        .where(RecallEntry.user_id == user.id).group_by(RecallEntry.pathway_id)
+    ):
+        row(pid)["recalled"] = steps
+    for pid, learned, due in await db.execute(
+        select(ReviewCard.pathway_id, func.count(ReviewCard.learned_at),
+               func.count().filter(ReviewCard.learned_at.is_(None), ReviewCard.due_at <= now, Pathway.review_enabled))
+        .join(Pathway, Pathway.id == ReviewCard.pathway_id)
+        .where(ReviewCard.user_id == user.id).group_by(ReviewCard.pathway_id)
+    ):
+        row(pid).update(learned=learned, due=due)
+    return totals
 
 
 async def set_checks(

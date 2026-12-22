@@ -1,5 +1,7 @@
 import asyncio
 import logging
+import uuid
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -13,6 +15,8 @@ from app.catalogue.sync import sync_catalogue
 from app.database import Base, get_db
 from app.main import app
 from app.models.pathway import Pathway, PathwayStep
+from app.models.progress import RecallEntry, ReviewCard
+from app.models.user import User
 from app.pathways import generated, service
 from tests.conftest import register
 
@@ -254,6 +258,36 @@ async def test_claim_sets_the_owner_once(env):
     listed = (await env.client.get("/api/pathways/", headers=alice)).json()
     assert [(p["id"], p["step_count"], p["status"]) for p in listed] == [(pid, 3, "ready")]
     assert (await env.client.get("/api/pathways/", headers=bob)).json() == []
+
+
+async def test_the_list_counts_what_this_learner_recalled(env):
+    alice, _ = await _two_users(env)
+    pid = await _built(env, headers=alice)
+    steps = [s["id"] for s in (await _get(env, pid, alice))["steps"]]
+    for step_id in (steps[0], steps[0], steps[1]):
+        res = await env.client.post(f"/api/progress/pathways/{pid}/steps/{step_id}/recall",
+                                    json={"text": "what I know", "mark": "got"}, headers=alice)
+        assert res.status_code == 201, res.text
+
+    now = datetime.now(timezone.utc)
+    async with env.factory() as db:
+        ids = {u.username: u.id for u in (await db.execute(select(User))).scalars()}
+        first, second = [await db.get(ReviewCard, (ids["alice"], uuid.UUID(s))) for s in steps[:2]]
+        first.learned_at, first.due_at = now, None
+        second.due_at = now - timedelta(minutes=1)
+        db.add(RecallEntry(user_id=ids["bob"], pathway_id=pid, step_id=uuid.UUID(steps[2]), step_position=3,
+                           step_title="x", text="not alice's", mark="got"))
+        db.add(ReviewCard(user_id=ids["bob"], pathway_id=pid, step_id=uuid.UUID(steps[2]), box=1, due_at=now,
+                          learned_at=None, last_mark="got"))
+        await db.commit()
+
+    async def listed():
+        (row,) = (await env.client.get("/api/pathways/", headers=alice)).json()
+        return row["skill"], row["recalled"], row["learned"], row["due"]
+
+    assert await listed() == ("python", 2, 1, 1)
+    await env.client.patch(f"/api/progress/pathways/{pid}", json={"review_enabled": False}, headers=alice)
+    assert await listed() == ("python", 2, 1, 0)
 
 
 async def test_track_makes_an_independent_copy(env):

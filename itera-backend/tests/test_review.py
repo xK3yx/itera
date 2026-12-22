@@ -51,6 +51,10 @@ async def switch(client, headers, on):
     return await client.patch(f"/api/progress/pathways/{PID}", json={"review_enabled": on}, headers=headers)
 
 
+def nothing(data):
+    return (data["due"], data["next_due_at"], data["total_due"]) == ([], None, 0)
+
+
 def titles(data):
     return [c["step_title"] for c in data["due"]]
 
@@ -66,7 +70,7 @@ async def test_only_due_cards_oldest_first(client, db_session):
         PID, "CS50P", ids[2], ["a", "b", "c"], 2)
     assert data["next_due_at"] is None  # something is due now
     assert titles(await due(client, alice, limit=1)) == ["step 3"]
-    assert await due(client, bob) == {"due": [], "next_due_at": None}
+    assert nothing(await due(client, bob))
     assert (await client.get("/api/progress/review/due")).status_code == 401
 
 
@@ -83,7 +87,7 @@ async def test_switching_review_off_hides_cards_and_on_brings_them_back(client, 
 
     res = await switch(client, alice, False)
     assert res.status_code == 200 and res.json() == {"review_enabled": False}
-    assert await due(client, alice) == {"due": [], "next_due_at": None}
+    assert nothing(await due(client, alice))
 
     assert (await switch(client, alice, True)).status_code == 200
     assert await due(client, alice) == before
@@ -104,3 +108,39 @@ async def test_recalling_a_due_card_moves_it_out(client, db_session):
     data = await due(client, alice)
     assert data["due"] == []
     assert datetime.fromisoformat(data["next_due_at"]).replace(tzinfo=timezone.utc) == NOW + 7 * DAY
+
+
+def iso(moment):
+    return moment.astimezone(timezone(timedelta(hours=6))).isoformat()  # a learner's offset, not UTC
+
+
+async def test_by_moves_the_cut_off_but_no_more_than_a_day(client, db_session):
+    hour = timedelta(hours=1)
+    alice, _, _ = await seed(db_session, client, (NOW + 6 * hour, None), (NOW + 30 * hour, None))
+    assert titles(await due(client, alice)) == []
+    assert titles(await due(client, alice, by=iso(NOW + 8 * hour))) == ["step 1"]
+    assert titles(await due(client, alice, by=iso(NOW + 40 * hour))) == ["step 1"]  # capped at now + 24 h
+
+
+async def test_by_in_the_past_counts_as_now(client, db_session):
+    alice, _, _ = await seed(db_session, client, (NOW - timedelta(hours=1), None))
+    assert titles(await due(client, alice, by=iso(NOW - 3 * DAY))) == ["step 1"]
+
+
+async def test_boxes_count_every_card_past_the_limit(client, db_session):
+    alice, _, ids = await seed(
+        db_session, client, (NOW - DAY, None), (NOW - DAY, None), (NOW + 3 * DAY, None), (NOW + DAY, None),
+        (None, NOW - DAY))
+    (await db_session.scalar(select(ReviewCard).where(ReviewCard.step_id == ids[3]))).box = 4
+    await db_session.commit()
+
+    data = await due(client, alice, limit=1)
+    assert len(data["due"]) == 1
+    assert (data["total_due"], data["learned"]) == (2, 1)
+    assert data["boxes"] == [{"box": 1, "cards": 0, "due": 0}, {"box": 2, "cards": 3, "due": 2},
+                             {"box": 3, "cards": 0, "due": 0}, {"box": 4, "cards": 1, "due": 0}]
+
+    await switch(client, alice, False)
+    off = await due(client, alice)
+    assert (off["total_due"], off["learned"]) == (0, 0)
+    assert off["boxes"] == [{"box": n, "cards": 0, "due": 0} for n in (1, 2, 3, 4)]
