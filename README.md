@@ -6,6 +6,8 @@ Itera gives you a learning pathway for a skill: ordered steps, each with real ma
 
 It began as an internship project and has since been rebuilt. You run it on your own computer.
 
+![A visit to Itera: typing "Sourdough baking" on the start page, step cards arriving one by one, a step card with its video, practice task and books, writing from memory and turning the recall card over to compare with the key points, and the review box showing one card due.](docs/demo.gif)
+
 ## What it does
 
 - **Course first.** If a good free university course covers your skill (CS50, several MIT and Yale courses), the pathway is built around it and uses its own problem sets. Otherwise AI writes the steps.
