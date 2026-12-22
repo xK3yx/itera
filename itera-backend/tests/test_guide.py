@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.guide import suggest
 from app.models.llm_call_log import LLMCallLog
@@ -210,6 +210,41 @@ async def test_the_model_is_given_the_pathways_own_material(client, db_session, 
     rules = model.calls[-1][0]["content"]
     assert "Suggest these first" in rules and "Name a problem set only if" in rules
     assert "never say what is inside" in rules  # it made up the exercises in CS50P's Problem Set 1
+
+
+async def step_ids(db) -> list[str]:
+    return [str(i) for i in await db.scalars(select(PathwayStep.id).order_by(PathwayStep.position))]
+
+
+async def test_the_open_step_gets_its_links_and_is_what_this_step_means(client, db_session, model):
+    """With nothing missed, the first step is the current one. It is not the one on screen."""
+    alice, _ = await seed(db_session, client)
+    await db_session.execute(delete(RecallEntry))
+    await db_session.commit()
+    await events(client, alice, "Explain this step", step_id=(await step_ids(db_session))[1])
+    assert page("Loops", "lecture") in model.prompt and page("Loops", "set") in model.prompt
+    for step in ("Functions", "Files"):
+        assert page(step, "lecture") not in model.prompt and page(step, "set") not in model.prompt
+    about = model.calls[-1][0]["content"]
+    assert 'The learner has step 2, "Loops", open. "This step" means that one.' in about
+    assert "Never offer a link listed under one step as another step's lesson" in about
+
+
+async def test_the_pathways_practice_sites_come_with_their_links(client, db_session, model):
+    alice, _ = await seed(db_session, client)
+    first = (await db_session.scalars(select(PathwayStep).where(PathwayStep.position == 1))).one()
+    first.resources = [*first.resources, {"kind": "practice", "title": "Exercism",
+                                          "url": "https://live.example/exercism", "source": "Exercism"}]
+    await db_session.commit()
+    await events(client, alice, step_id=(await step_ids(db_session))[2])
+    assert "Practice sites for this pathway: Exercism <https://live.example/exercism>" in model.prompt
+
+
+async def test_the_open_step_must_be_on_this_pathway(client, db_session, model):
+    alice, _ = await seed(db_session, client)
+    res = await ask(client, alice, step_id=str(uuid.uuid4()))
+    assert res.status_code == 404 and res.json()["detail"] == "That step isn't on this pathway."
+    assert model.calls == [] and await count(db_session, Message) == 0
 
 
 async def test_notes_are_included_when_ticked(client, db_session, model):

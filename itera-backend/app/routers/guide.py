@@ -38,7 +38,8 @@ and concretely (under 200 words), using what you are told about them below.
 Each step below lists its own resources and problem sets. Suggest these first, from the step the question is \
 about. Name a problem set only if it is listed under that step. You are given names and links, not contents: never say what is inside a \
 problem set or a page, such as the names of its exercises.
-Links: give only full https URLs, either listed below or of pages you are sure exist.
+Links: give only full https URLs, either listed below or of pages you are sure exist. Never offer a link \
+listed under one step as another step's lesson: if the step asked about has no link for what they want, say so.
 Books: never name a book in your prose. If you recommend any, list them only in this block at the very end of \
 your reply, at most 3, only ones you are sure exist:
 ```books
@@ -116,11 +117,13 @@ async def ask(pid: str, request: GuideMessage, user: User = Depends(signed_in), 
     pathway = await progress.owned_pathway(db, pid, user)
     if not await pathways.llm_available():
         raise HTTPException(status_code=503, detail=NO_MODEL)
+    if request.step_id and request.step_id not in {str(s.id) for s in pathway.steps}:
+        raise HTTPException(status_code=404, detail="That step isn't on this pathway.")
     states = await progress.step_states(db, pathway, user)
     recent = list(await db.scalars(
         select(RecallEntry).where(RecallEntry.user_id == user.id, RecallEntry.pathway_id == pathway.id)
         .order_by(RecallEntry.created_at.desc()).limit(RECENT_CHECKS)))
-    about = context.build(pathway, states, recent, request.include_notes)
+    about = context.build(pathway, states, recent, request.include_notes, request.step_id)
     chat_id, history, order = await _ask(db, pathway, user, request.message)
     messages = [
         {"role": "system", "content": f"{SYSTEM}\n{about}"},

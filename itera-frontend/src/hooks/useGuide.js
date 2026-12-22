@@ -22,7 +22,7 @@ export function useGuide(pid) {
   useEffect(() => () => controller.current?.abort(), [])
 
   // Resolves to false when the question wasn't kept and should go back in the box.
-  async function send(question, includeNotes) {
+  async function send(question, includeNotes, stepId) {
     const { signal } = (controller.current = new AbortController())
     const asked = { role: 'user', content: question }
     const add = (...messages) => queryClient.setQueryData(queryKey, (old) => [...(old ?? []), ...messages])
@@ -30,7 +30,7 @@ export function useGuide(pid) {
     setError(null)
     setPending({ question, reply })
     try {
-      for await (const event of sse(path, { method: 'POST', body: { message: question, include_notes: includeNotes }, signal })) {
+      for await (const event of sse(path, { method: 'POST', body: { message: question, include_notes: includeNotes, step_id: stepId }, signal })) {
         if (event.type === 'token') {
           reply += event.text
           setPending({ question, reply })

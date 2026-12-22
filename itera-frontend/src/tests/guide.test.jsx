@@ -155,7 +155,7 @@ describe('a reply', () => {
     expect(within(panel()).getByRole('link', { name: /Fluent Python/ })).toHaveAttribute('href', 'https://openlibrary.org/works/1')
     expect(within(panel()).queryByRole('link', { name: /Ancients/ })).not.toBeInTheDocument()
     expect(panel()).toHaveTextContent('Loops of the Ancients by A. Nobody not verified')
-    expect(api.of('POST', '/api/guide/pathways/abc')[0].body).toEqual({ message: 'What are loops?', include_notes: false })
+    expect(api.of('POST', '/api/guide/pathways/abc')[0].body).toEqual({ message: 'What are loops?', include_notes: false, step_id: 's2' })
   })
 
   it('sends notes only when ticked', async () => {

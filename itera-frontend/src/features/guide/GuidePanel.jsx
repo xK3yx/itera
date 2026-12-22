@@ -78,7 +78,7 @@ export default function GuidePanel({ pid, step, open, onClose }) {
     if (!asked || pending || !ready) return
     setQuestion('')
     box.current.focus()
-    if (!(await send(asked, notes))) setQuestion((typed) => (typed ? `${asked}\n${typed}` : asked))
+    if (!(await send(asked, notes, step?.id))) setQuestion((typed) => (typed ? `${asked}\n${typed}` : asked))
   }
 
   const keys = (event) => {
