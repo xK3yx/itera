@@ -86,7 +86,7 @@ describe('building', () => {
     })
     const { client } = renderApp('/p/abc')
     await screen.findByRole('heading', { level: 1, name: 'Watercolour' })
-    const book = { work_key: '/works/1', title: 'Painting' }
+    const book = { work_key: '/works/1', title: 'Painting', authors: [] }
     await emit(source, ['books', { books: [book], step_books: { 1: book } }])
     await waitFor(() => expect(client.getQueryData(['pathway', 'abc']).books).toEqual([book]))
     expect(client.getQueryData(['pathway', 'abc'])).toMatchObject({ books_pending: false, steps: [{ book }] })
