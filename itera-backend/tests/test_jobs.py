@@ -13,6 +13,7 @@ from app.main import app, lifespan, settings
 from app.models.book_cache import BookCache
 from app.models.link_check import LinkCheck
 from app.models.pathway import Pathway, PathwayStep
+from app.models.progress import StepCheck
 from app.models.user import User
 from app.pathways import service
 from app.pathways.verify import verify_url
@@ -87,6 +88,28 @@ async def test_dead_links_are_replaced_or_dropped(db_session):
     assert step.problem_sets == []
     pathway = await db_session.get(Pathway, "p1", populate_existing=True)
     assert pathway.before_you_start == [] and pathway.next_course is None
+
+
+async def test_ticks_stay_on_their_problem_sets_when_dead_ones_are_dropped(db_session):
+    """Ticks are stored by number, so dropping a set must renumber them."""
+    user = User(email="a@b.c", username="a", hashed_password="x", tech_stack=[])
+    db_session.add(user)
+    await db_session.commit()
+    sets = [{"name": n, "url": f"https://x.example/{n}"} for n in ("gone", "b", "also-gone", "d")]
+    db_session.add(_pathway("p1", owner=user.id, steps=[
+        PathwayStep(position=1, title="t", goal="g", hours=1, problem_sets=sets)]))
+    await db_session.commit()
+    user_id = user.id
+    step = await _step(db_session)
+    db_session.add(StepCheck(user_id=user_id, step_id=step.id, pathway_id="p1", done=[1, 2, 3]))
+    await db_session.commit()
+
+    async with _client(lambda r: httpx.Response(404 if "gone" in r.url.path else 200)) as client:
+        await jobs.sweep_links(db_session, client)
+
+    step = await _step(db_session)
+    done = (await db_session.execute(select(StepCheck.done))).scalar_one()
+    assert [step.problem_sets[n]["name"] for n in done] == ["b", "d"]
 
 
 async def test_fresh_checks_are_not_repeated(db_session):
