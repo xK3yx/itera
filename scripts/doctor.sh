@@ -84,7 +84,7 @@ fi
 
 # 6. Optional keys
 [ -z "$(envval GROQ_API_KEY '')" ] && note "GROQ_API_KEY is empty: Itera runs, but AI features are limited. Add a free key from https://console.groq.com to .env."
-[ -z "$(envval YOUTUBE_API_KEY '')" ] && note "YOUTUBE_API_KEY is empty: videos fall back to search links."
+[ -z "$(envval YOUTUBE_API_KEY '')" ] && note "YOUTUBE_API_KEY is empty: AI-written pathways have no videos."
 
 echo
 if [ "$fixes" -eq 0 ]; then echo "All good. Open http://localhost:$web_port"; else echo "$fixes thing(s) to fix (see FIX lines above)."; fi

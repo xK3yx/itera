@@ -64,7 +64,7 @@ else { Fix "API did not answer on http://localhost:$apiPort/health." 'Run: docke
 
 # 6. Optional keys
 if (-not (Get-EnvValue 'GROQ_API_KEY' '')) { Note 'GROQ_API_KEY is empty: Itera runs, but AI features are limited. Add a free key from https://console.groq.com to .env.' }
-if (-not (Get-EnvValue 'YOUTUBE_API_KEY' '')) { Note 'YOUTUBE_API_KEY is empty: videos fall back to search links.' }
+if (-not (Get-EnvValue 'YOUTUBE_API_KEY' '')) { Note 'YOUTUBE_API_KEY is empty: AI-written pathways have no videos.' }
 
 Write-Host ''
 if ($script:fixes -eq 0) { Write-Host "All good. Open http://localhost:$webPort"; exit 0 }
