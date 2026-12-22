@@ -37,6 +37,9 @@ _KNOWS = re.compile(
     re.IGNORECASE,
 )
 LIST_ITEM_WORDS = 4
+# What a course's name suggests and its lectures don't teach. The model picks by name, so it is never
+# offered the course for these.
+_NOT_TAUGHT = {"mit-15.501": re.compile(r"\bbook[ -]?keep")}
 _WANTS = re.compile(r"\b(?:want|learn|teach|become|need|would like|help me|study)\b", re.IGNORECASE)
 _SENTENCE_END = re.compile(r"[!?;\n]+|\.(?=\s|$)")
 _CLAUSE_END = re.compile(
@@ -170,8 +173,9 @@ async def match_course(
             best = min(fitting(found), key=lambda c: (c.priority, c.id))
             return MatchResult(best.id, method)
 
-    if llm_choose is not None and courses:
-        top = sorted(fitting(courses), key=lambda c: (-_score(skill, c), c.priority, c.id))[:10]
+    offered = [c for c in courses if not (c.id in _NOT_TAUGHT and _NOT_TAUGHT[c.id].search(skill))]
+    if llm_choose is not None and offered:
+        top = sorted(fitting(offered), key=lambda c: (-_score(skill, c), c.priority, c.id))[:10]
         choice = await llm_choose(skill, top)
         if choice in {c.id for c in top}:
             return MatchResult(choice, "llm")

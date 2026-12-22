@@ -87,7 +87,7 @@ def test_the_report_puts_r1_and_r2_first():
 
 def test_the_fifteen_requests_and_two_rules_are_all_there():
     assert len(ev.REQUESTS) == 17 and [r[0] for r in ev.REQUESTS[-2:]] == ["R1", "R2"]
-    assert sum(expect == "anchored" for _, expect, _ in ev.REQUESTS) == 9
+    assert sum(expect == "anchored" for _, expect, _ in ev.REQUESTS) == 8
     assert dict((n, b) for n, _, b in ev.REQUESTS)["R2"] == {
         "text": "data analyst", "background": "career switcher, no programming yet", "hours_per_week": 5, "weeks": 26}
 

@@ -1005,7 +1005,7 @@ courses:
   level: beginner
   priority: 1
   tags: [accounting, financial accounting]
-  aliases: [bookkeeping, managerial accounting]
+  aliases: [managerial accounting]
   readings:
   - title: Financial Accounting in an Economic Context
     author: Jamie Pratt
