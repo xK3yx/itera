@@ -39,7 +39,10 @@ export default function App() {
         <Route path="/signin" element={<SignInPage />} />
         <Route path="/signup" element={<SignUpPage />} />
         <Route path="/" element={<StartPage />} />
-        <Route path="/p/:pid/*" element={<PathwayPage />} />
+        <Route path="/p/:pid" element={<PathwayPage />} />
+        <Route path="/p/:pid/step/:n" element={<PathwayPage />} />
+        <Route path="/p/:pid/step/:n/recall" element={<NotBuiltYet title="Recall" />} />
+        <Route path="/p/:pid/print" element={<NotBuiltYet title="Print" />} />
         <Route path="/pathways" element={<NotBuiltYet title="Pathways" />} />
         <Route path="/review" element={<NotBuiltYet title="Review box" />} />
         <Route path="/journal" element={<NotBuiltYet title="Journal" />} />

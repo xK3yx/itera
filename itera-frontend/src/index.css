@@ -142,6 +142,16 @@
 @utility ruled {
   padding-top: 6px;
   line-height: 34px;
-  background-image: repeating-linear-gradient(var(--surface) 0 33px, var(--rule) 33px 34px);
-  background-position-y: 6px;
+  /* The first layer hides the line that the repeat would draw above the first row. */
+  background:
+    linear-gradient(var(--surface), var(--surface)) top / 100% 6px no-repeat,
+    repeating-linear-gradient(var(--surface) 0 33px, var(--rule) 33px 34px) 0 6px;
+}
+
+/* The edge of the cards behind, under a step card only. */
+@utility card-stack {
+  box-shadow:
+    0 1px 0 var(--line),
+    0 6px 0 -3px var(--surface),
+    0 6px 0 -2px var(--line);
 }

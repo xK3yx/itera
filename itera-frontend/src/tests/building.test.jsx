@@ -5,10 +5,10 @@ import { fakeApi, json, stream } from './fakeApi'
 import { renderApp } from './render'
 
 const step = (position, title = `Topic ${position}`) => ({
-  id: `s${position}`, position, title, goal: `Goal of ${title}`, hours: 3, book: null,
+  id: `s${position}`, position, title, goal: `Goal of ${title}`, hours: 3, book: null, resources: [], problem_sets: [], key_points: [],
 })
 const pathway = (fields) =>
-  json({ id: 'abc', skill: 'watercolour', title: 'Watercolour', status: 'building', steps: [], books: [], ...fields })
+  json({ id: 'abc', skill: 'watercolour', title: 'Watercolour', status: 'building', steps: [], books: [], before_you_start: [], formal_route: null, owned_by_me: false, progress: null, ...fields })
 
 beforeEach(() => useAuthStore.setState({ user: null, token: null }))
 afterEach(() => vi.useRealTimers())
@@ -36,7 +36,7 @@ describe('building', () => {
 
     ready = true
     await emit(source, ['done'])
-    expect(await screen.findByText("The pathway screen isn't built yet.")).toBeInTheDocument()
+    expect(await screen.findByRole('navigation', { name: 'Steps' })).toBeInTheDocument()
   })
 
   // Review Focus 2: a refresh, or the link on another device, mid-build.

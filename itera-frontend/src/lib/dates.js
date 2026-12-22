@@ -20,6 +20,12 @@ export function dayLabel(iso, now = new Date()) {
   })
 }
 
+// Mid-sentence: "today", "tomorrow" or "on 25 December".
+export function onDay(iso, now = new Date()) {
+  const label = dayLabel(iso, now)
+  return label === 'Today' || label === 'Tomorrow' ? label.toLowerCase() : `on ${label}`
+}
+
 export const monthLabel = (iso) => format(new Date(iso), { month: 'long', year: 'numeric' })
 
 export const hoursLabel = (hours) => `about ${Math.round(hours * 10) / 10} h`

@@ -28,3 +28,9 @@ export const CheckIcon = () => (
     <path d="m5 13 4 4L19 7" />
   </Icon>
 )
+
+export const ChevronIcon = ({ open }) => (
+  <Icon>
+    <path d={open ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6'} />
+  </Icon>
+)

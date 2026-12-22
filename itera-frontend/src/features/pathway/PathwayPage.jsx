@@ -6,6 +6,7 @@ import { forgetPathway } from '../../lib/devicePathways'
 import Button from '../../ui/Button'
 import Notice from '../../ui/Notice'
 import BuildingView from './BuildingView'
+import PathwayView from './PathwayView'
 
 export default function PathwayPage() {
   const { pid } = useParams()
@@ -49,11 +50,5 @@ export default function PathwayPage() {
 
   if (pathway.status !== 'ready') return <BuildingView pathway={pathway} lost={lost} />
 
-  // The pathway screen comes in the next session.
-  return (
-    <>
-      <h1 className="text-3xl font-bold">{pathway.title}</h1>
-      <p className="mt-2 text-muted">The pathway screen isn't built yet.</p>
-    </>
-  )
+  return <PathwayView key={pid} pathway={pathway} />
 }
