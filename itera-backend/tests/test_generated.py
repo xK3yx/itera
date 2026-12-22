@@ -507,3 +507,24 @@ async def test_each_step_gets_the_best_video_not_yet_used(db_session, llm, monke
     dead = [f"https://www.youtube.com/watch?v={i}" for i in dead]
     draft, _ = await _build(db_session, {"text": "watercolour"}, dead=dead, yt_key="key")
     assert _shown(draft) == expected
+
+
+async def test_the_plan_respects_the_learners_equipment(llm):
+    fake = llm(_outline())
+    await outline("portrait photography", {"text": "portrait photography", "background": "I only have a phone"})
+    prompt = fake.text().lower()
+    assert "equipment" in prompt and "with what they have" in prompt
+
+
+@pytest.mark.parametrize("written, shown", [
+    ("Self-Study Pathway: Portrait Photography", "Portrait Photography"),
+    ("Self\u2011Study Pathway for Nursing", "Nursing"),
+    ("Watercolour Painting Self-Study Pathway", "Watercolour Painting"),
+    ("Bookkeeping \u2013 Self Study Plan", "Bookkeeping"),
+    ("Self-Study Pathway", "Nursing"),
+    ("Pathway to Junior Data Analyst", "Pathway to Junior Data Analyst"),
+])
+async def test_the_title_is_plain(llm, written, shown):
+    fake = llm(_outline(title=written))
+    assert (await outline("nursing", {"text": "nursing"}))["title"] == shown
+    assert "plain" in fake.text()

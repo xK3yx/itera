@@ -37,6 +37,17 @@ _BARE_C = re.compile(
 )
 
 
+# The model likes to label its own work "Self-Study Pathway"; the learner asked for the subject.
+_SELF_STUDY = re.compile(
+    r"\s*[:\-\u2011\u2013\u2014]?\s*\bself[\s\-\u2011\u2013]?(?:study|paced)\s+(?:learning\s+)?(?:pathway|path|plan|roadmap|guide)\b"
+    r"\s*(?::|[\-\u2013\u2014]\s|for\s|to\s|in\s)?\s*", re.I)
+
+
+def _plain_title(title: str, skill: str) -> str:
+    plain = _SELF_STUDY.sub(" ", title).strip(" :-\u2013\u2014")
+    return plain or skill[:1].upper() + skill[1:]
+
+
 class OutlineError(Exception):
     """No usable outline. The message is safe to show."""
 
@@ -103,10 +114,14 @@ def _messages(skill: str, request: dict) -> list[dict]:
         lines.append(f"Time available: {request['hours_per_week']} hours a week.")
     # Only say what applies: with no language or background, these rules made the model return no steps.
     stack = "Teach only programming languages the learner named. " if _named_languages(request) else ""
+    if request.get("background"):
+        stack += ("Respect the equipment their background mentions: if a step needs something they didn't "
+                  "mention, its goal says so and gives an option with what they have. ")
     return [
         {"role": "system", "content": (
             f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. {stack}"
             "For each step give up to 2 short titles of encyclopedia articles about its topic. "
+            "The title is a plain name for what they will learn, without words like \"Self-Study Pathway\". "
             "Do not write any web addresses. Reply with JSON only: "
             '{"title": "...", "steps": [{"title": "...", "goal": "one line", "hours": 8, '
             '"key_points": ["3 to 6 short points"], "reading_titles": ["Article title"]}]}'
@@ -128,6 +143,7 @@ async def outline(skill: str, request: dict) -> dict:
                 messages, call_type="pathway_outline", max_tokens=4000, max_retries=0,
             )
             result = _Outline.model_validate(reply).model_dump()
+            result["title"] = _plain_title(result["title"], skill)
         except ValidationError as e:
             complaints.append(f"it was not in the required shape ({e.errors()[0]['msg']}); "
                               f"give {MIN_STEPS} to {MAX_STEPS} steps with 3 to 6 key points each")
