@@ -155,3 +155,84 @@
     0 6px 0 -3px var(--surface),
     0 6px 0 -2px var(--line);
 }
+
+/* A field on a ruled card: the learner writes on the lines, which scroll with the words. Its border sits
+   in the margin, so it takes whole rows. */
+@utility lined-field {
+  display: block;
+  width: 100%;
+  margin-block: -1px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--field);
+  background: repeating-linear-gradient(transparent 0 33px, var(--rule) 33px 34px) local, var(--surface);
+  font-size: 1rem;
+  line-height: 34px;
+  resize: none;
+  field-sizing: content;
+}
+
+/* The recall flip, the app's one motion: the card lifts off the desk, turns over and is set down.
+   Both faces share one cell, so the card keeps one size. */
+.flip-scene {
+  perspective: 1800px;
+}
+.flip-lift,
+.flip {
+  display: grid;
+  transform-style: preserve-3d;
+}
+.flip {
+  transition: transform 440ms cubic-bezier(0.45, 0.05, 0.2, 1);
+}
+.flip[data-side='back'] {
+  transform: rotateY(180deg);
+}
+.flip-face {
+  grid-area: 1 / 1;
+  min-width: 0;
+  backface-visibility: hidden;
+}
+.flip-back {
+  transform: rotateY(180deg);
+}
+/* Two names for one movement, so each turn starts it again. */
+.flip-lift[data-turn='back'] {
+  animation: lift-over 440ms cubic-bezier(0.45, 0.05, 0.2, 1);
+}
+.flip-lift[data-turn='front'] {
+  animation: lift-back 440ms cubic-bezier(0.45, 0.05, 0.2, 1);
+}
+@keyframes lift-over {
+  50% {
+    transform: translateY(-10px) scale(1.035);
+  }
+}
+@keyframes lift-back {
+  50% {
+    transform: translateY(-10px) scale(1.035);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flip,
+  .flip[data-side='back'],
+  .flip-back {
+    transform: none;
+    transition: none;
+  }
+  .flip-lift[data-turn] {
+    animation: none;
+  }
+  .flip-face {
+    transition: opacity 240ms ease-out;
+  }
+  .flip[data-side='back'] .flip-front,
+  .flip[data-side='front'] .flip-back {
+    opacity: 0;
+  }
+  .flip[data-side='front'] .flip-back {
+    pointer-events: none;
+  }
+  .flip-back {
+    z-index: 1;
+  }
+}

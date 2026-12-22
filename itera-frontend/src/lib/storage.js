@@ -16,3 +16,11 @@ export function write(key, value) {
     return false
   }
 }
+
+export function remove(key) {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // nothing to remove
+  }
+}

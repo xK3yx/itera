@@ -1,6 +1,6 @@
 // Routes only. The URL holds the place.
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import SignInPage from './features/auth/SignInPage'
 import SignUpPage from './features/auth/SignUpPage'
@@ -9,6 +9,9 @@ import PathwayPage from './features/pathway/PathwayPage'
 import StartPage from './features/start/StartPage'
 import useAuthStore from './store/authStore'
 import Shell from './ui/Shell'
+
+// Loaded when first opened: a first visit needs none of them.
+const RecallPage = lazy(() => import('./features/recall/RecallPage'))
 
 // Screens of later sessions.
 function NotBuiltYet({ title }) {
@@ -36,19 +39,27 @@ export default function App() {
   useForgetOnSignOut()
   return (
     <Shell>
-      <Routes>
-        <Route path="/signin" element={<SignInPage />} />
-        <Route path="/signup" element={<SignUpPage />} />
-        <Route path="/" element={<StartPage />} />
-        <Route path="/p/:pid" element={<PathwayPage />} />
-        <Route path="/p/:pid/step/:n" element={<PathwayPage />} />
-        <Route path="/p/:pid/step/:n/recall" element={<NotBuiltYet title="Recall" />} />
-        <Route path="/p/:pid/print" element={<NotBuiltYet title="Print" />} />
-        <Route path="/pathways" element={<MyPathwaysPage />} />
-        <Route path="/review" element={<NotBuiltYet title="Review box" />} />
-        <Route path="/journal" element={<NotBuiltYet title="Journal" />} />
-        <Route path="*" element={<NotBuiltYet title="Not here" />} />
-      </Routes>
+      <Suspense
+        fallback={
+          <p role="status" className="text-muted">
+            Opening…
+          </p>
+        }
+      >
+        <Routes>
+          <Route path="/signin" element={<SignInPage />} />
+          <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/" element={<StartPage />} />
+          <Route path="/p/:pid" element={<PathwayPage />} />
+          <Route path="/p/:pid/step/:n" element={<PathwayPage />} />
+          <Route path="/p/:pid/step/:n/recall" element={<RecallPage />} />
+          <Route path="/p/:pid/print" element={<NotBuiltYet title="Print" />} />
+          <Route path="/pathways" element={<MyPathwaysPage />} />
+          <Route path="/review" element={<NotBuiltYet title="Review box" />} />
+          <Route path="/journal" element={<NotBuiltYet title="Journal" />} />
+          <Route path="*" element={<NotBuiltYet title="Not here" />} />
+        </Routes>
+      </Suspense>
     </Shell>
   )
 }
