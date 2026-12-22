@@ -372,23 +372,41 @@ async def test_no_connection_is_held_while_the_outline_is_written(env, monkeypat
 
 
 async def test_only_a_few_generated_pathways_build_at_once(env, monkeypatch):
-    running, most = 0, 0
-    outline = generated.tracked_llm_call_with_json_retry
+    """Outlines are held until released, so nothing here depends on how fast the machine is."""
+    asked = service.GENERATING_AT_ONCE + 3
+    running, most, matched = 0, 0, 0
+    release, all_queued = asyncio.Event(), asyncio.Event()
+    outline, match = generated.tracked_llm_call_with_json_retry, service.match_request
 
-    async def slow(messages, **kwargs):
+    async def held(messages, **kwargs):
         nonlocal running, most
         running += 1
         most = max(most, running)
-        await asyncio.sleep(0.2)
+        await release.wait()
         running -= 1
         return await outline(messages, **kwargs)
 
-    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", slow)
-    for n in range(service.GENERATING_AT_ONCE + 3):
+    async def counted(text, background, courses, choose):
+        nonlocal matched
+        result = await match(text, background, courses, choose)
+        if choose is not None:  # the build's match; it goes on to wait its turn without pausing
+            matched += 1
+            if matched == asked:
+                all_queued.set()
+        return result
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", held)
+    monkeypatch.setattr(service, "match_request", counted)
+    for n in range(asked):
         await _create(env, f"watercolour {n}")
+    await asyncio.wait_for(all_queued.wait(), 5)  # a hang fails here; the outcome doesn't turn on the time
+
+    queued = set(service.tasks)
     anchored = await _create(env, "python")
-    await asyncio.sleep(0.1)
-    assert (await env.client.get(f"/api/pathways/{anchored}")).json()["status"] == "ready"  # never queued
+    await asyncio.wait_for(asyncio.gather(*(service.tasks - queued)), 5)  # never queued
+    assert (await env.client.get(f"/api/pathways/{anchored}")).json()["status"] == "ready"
+
+    release.set()
     await _finish()
     assert most == service.GENERATING_AT_ONCE
 
