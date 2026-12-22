@@ -1,6 +1,6 @@
 # Phase 4 progress
 
-Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session B, **at the Owner STOP**. No PR.
+Branch `phase4/frontend` (from `rebuild` at `532a5ce`). Updated 2026-12-22, end of session C. The owner approved the look and session B2. No PR.
 
 ## Done
 
@@ -32,15 +32,33 @@ Real builds on a fresh stack: portrait photography 7.3 s to first card, 2 books;
 followed by 200s. The card on a 360 px phone starts at 372 px (was 481). Screenshots:
 `Desktop\itera-phase4\session-b2`.
 
-## Next: owner looks at session B2, then session C (Tasks 7 and 8)
+## Session C (2026-12-22)
 
-- Recall and print have their routes (`/p/:pid/step/:n/recall`, `/p/:pid/print`) with placeholders.
-- `features/pathway/StepCard.jsx` exports `CardFace` (no ticks: read-only, used by the start page sample).
-- `hooks/useProgress.js` has `useReview`, `useReviewSwitch` and `useTicks`. Query keys under `['review']`
-  are invalidated together.
+Owner's fixes: problem-set words stay on a ruled row on touch screens (the sample card keeps single rows);
+`bookkeeping` is no longer an alias of MIT 15.501, and the model is not offered that course for bookkeeping
+(it still picked it by name); skills with a formal route get a prompt for reading, observation or paper tasks
+only; the build-limit test waits on events (30 of 30 runs).
+
+| Task | Commit |
+|---|---|
+| 7 Recall: card, flip, self-check, feedback | `c90b6c2`, rows on the back `ba7ea38` |
+| 8 Review session and journal | `a695284` |
+
+Due cards now carry `problem_sets` and journal entries `key_points`. 206 frontend tests; initial JS 101 KB
+gzipped. Screenshots and a throwaway account: `Desktop\itera-phase4\session-c`.
+
+Real run (Groq, Python pathway): sign-up from the recall button; an honest answer got 3 of 3 points covered and a
+wrong one 0 of 3; three backdated cards reviewed with one skip and one miss; six journal entries. In Edge, reduced
+motion gives a crossfade. Bookkeeping now builds as a generated pathway: 13 s, 6 steps (32 h), 4 books.
+
+## Next: session D (Tasks 9 to 11)
+
+- Print is **Task 10**, not Task 7. Its route (`/p/:pid/print`) still has a placeholder; it must show a hands-on
+  task as "Practice", without a link.
+- `features/recall/` holds `RecallCard` (also used by the review session) and `Feedback` (also the journal).
+- Text on a ruled body needs `leading-[34px]` on every heading; the global heading line height breaks the rows.
 - `tests/device.js` can set the screen width (`device.setWidth(360)`); layouts that differ in content use
   `lib/media.js`.
-- Print (Task 7) must show a hands-on task as "Practice", without a link.
 - The stack runs as compose project `itera-p4`.
 
 ## Open after B2, for the owner
@@ -50,7 +68,8 @@ followed by 200s. The card on a 360 px phone starts at 372 px (was 481). Screens
 - The YouTube search quota (per day) ran out during testing; steps built after that have no video.
 - Videos can still be weak: non-English results with English titles ("japanese language class list",
   "AFAAN OROMOOTIIN"), and searches with nothing on the topic (nursing documentation).
-- `test_only_a_few_generated_pathways_build_at_once` is timing-flaky (2 of 15 runs at `91c76a7`).
+- The paper-task rule also covers routes that are only an option (computer science, accounting, carpentry),
+  so those pathways get no hands-on tasks.
 
 ## Session B end-to-end run (2026-12-22, real Groq)
 
@@ -93,4 +112,3 @@ The screenshots came from a throwaway script outside the repo, driving the insta
 ## Open
 
 - Pathway tabs cut long generated titles short; the full title is on the card and in "All steps".
-- Journal and Review box are placeholders until session C.
