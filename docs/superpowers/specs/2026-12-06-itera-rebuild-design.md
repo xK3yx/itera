@@ -183,6 +183,8 @@ A `scripts/bench.py` measures the API targets.
 
 **Mode:** Operate (app UI). The world lends type, palette, density and one signature move. Navigation and controls stay standard. Tokens are in `docs/design/itera-mockups/README.md`: blue rail `#1d3a8a`, ink `#1b2230`, steel ground `#e9edf2`, white cards with a `#d6303a` top rule, ruled lines `#b8cbe8`, Karla + Courier Prime.
 
+**Dark theme (owner's decision, 2026-12-22):** the app has light and dark themes and follows the device until the learner picks one. Dark tokens and the board `CardsDark.dc.html` are in the same folder. Print is always light.
+
 **Signature:** the review box. Cards move right on recall. The card flip in the recall flow is the one big motion (a single 3D flip of about 400 ms, replaced by a crossfade under `prefers-reduced-motion`).
 
 **Restraint rule:** ruled lines appear only on card bodies (the step card and the recall card). Everything else is plain surfaces.

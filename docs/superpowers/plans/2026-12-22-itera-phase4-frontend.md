@@ -8,11 +8,11 @@
 
 **Tech Stack:** React 19, Vite 7 (already installed; don't upgrade), React Router 7, TanStack Query 5, Tailwind 4 (`@tailwindcss/vite`), Zustand 5, `@fontsource/karla`, `@fontsource/courier-prime`, Vitest + Testing Library. Dev only: `@playwright/test`, `@axe-core/playwright`. JavaScript, as today. Remove `axios`, `autoprefixer`, `postcss`, `tailwindcss` 3.
 
-**Spec:** `docs/superpowers/specs/2026-12-06-itera-rebuild-design.md` (5.3b display rules, 5.4, 5.5, 5.6, 5.7 targets, 5.8), `PRODUCT.md`, and `docs/design/itera-mockups/` (`Cards.dc.html` and `README.md`; the other boards were not chosen).
+**Spec:** `docs/superpowers/specs/2026-12-06-itera-rebuild-design.md` (5.3b display rules, 5.4, 5.5, 5.6, 5.7 targets, 5.8), `PRODUCT.md`, and `docs/design/itera-mockups/` (`Cards.dc.html`, `CardsDark.dc.html` and `README.md`; the other boards were not chosen).
 
 ## Sessions
 
-One fresh Claude Code session each. End every session by pushing, updating `docs/superpowers/plans/phase4-progress.md`, and reporting with screenshots of its screens at 1280 and 360 px (one batch, at the end).
+One fresh Claude Code session each. End every session by pushing, updating `docs/superpowers/plans/phase4-progress.md`, and reporting with screenshots of its screens at 1280 and 360 px in light, and at 1280 px in dark (one batch, at the end).
 
 - **A:** Tasks 1–4 (API gaps, foundation, sign-in, start and building).
 - **B:** Tasks 5–6 (pathway screen, my pathways). **Owner STOP: the look is approved here, before the other screens copy it.**
@@ -23,11 +23,12 @@ One fresh Claude Code session each. End every session by pushing, updating `docs
 ## Global Constraints
 
 - Branch `phase4/frontend` from `rebuild`; PR back into `rebuild`. Commits authored by xK3yx, no AI trailers, conventional commits.
-- **Tokens:** rail `#1d3a8a` (hover `#132a66`), ink `#1b2230`, secondary `#4a5568`, ground `#e9edf2`, surface `#ffffff`, border `#c3ccd8`, inactive tab `#dfe4ec`, ruled line `#b8cbe8`, red `#d6303a`, due tint `#fbe3e5`. Karla 400/500/700 for the interface; Courier Prime 400/700 for dates, counts and durations.
-- **Two tokens added for AA contrast** (measured): red text is 4.11:1 on the ground and 3.97:1 on the due tint, so red is only a fill, a rule, or text on white (4.84:1); red text elsewhere uses `red-ink` `#b3202a`. The border colour is 1.62:1 on white, too faint for a form field, so inputs use `field` `#667388`.
+- **Light and dark themes.** Both token tables are in `docs/design/itera-mockups/README.md`. Components use token names only (`bg-surface`, `text-ink`), never a hex value or a `dark:` variant, so every screen gets both. Print is always light.
+- **Light tokens:** rail `#1d3a8a` (hover `#132a66`), ink `#1b2230`, secondary `#4a5568`, ground `#e9edf2`, surface `#ffffff`, border `#c3ccd8`, inactive tab `#dfe4ec`, ruled line `#b8cbe8`, red `#d6303a`, due tint `#fbe3e5`. Karla 400/500/700 for the interface; Courier Prime 400/700 for dates, counts and durations.
+- **Two light tokens added for AA contrast** (measured): red text is 4.11:1 on the ground and 3.97:1 on the due tint, so red is only a fill, a rule, or text on white (4.84:1); red text elsewhere uses `red-ink` `#b3202a`. The border colour is 1.62:1 on white, too faint for a form field, so inputs use `field` `#667388`.
 - **Restraint rule:** ruled lines appear only on the step card and the recall card. Red is only the card's top rule, the recall action and "due". The Formal route panel has neither.
 - **One motion:** the recall flip (3D, about 400 ms), a crossfade under `prefers-reduced-motion`. Hover and focus colour changes are fine; nothing else moves.
-- No dark mode, streaks, points, confetti or gamified wording. No invented numbers or testimonials.
+- No streaks, points, confetti or gamified wording. No invented numbers or testimonials.
 - WCAG 2.1 AA. Every state has a text label as well as a colour. Everything works by keyboard, with a visible focus ring. Works from 360 px wide with no sideways scrolling.
 - Initial JS under 200 KB gzipped. Recall, review, journal, guide and print are lazy routes.
 - Copy is plain and short. Sentence case. Errors say what happened and what to do next.
@@ -38,6 +39,7 @@ One fresh Claude Code session each. End every session by pushing, updating `docs
 - **"Due today" means due by the end of the learner's day.** The API compares with this minute, so a card recalled at 8 pm would not show until 8 pm the next evening.
 - **Step tabs are links with their own URLs.** Linear Algebra has 32 steps, so a window of five is shown plus an "All steps" list.
 - **The journal groups months in the learner's time zone.** The API groups by UTC.
+- **The theme follows the device until the learner picks one.** The top bar has a theme menu: Device, Light, Dark. The choice is remembered on this device.
 - **Sign-in lasts 30 days** (was 24 hours): `JWT_EXPIRE_MINUTES=43200`.
 - **The guide button appears only on a pathway you own**, since every conversation belongs to one pathway.
 - **Not in this phase:** rate limits, link-check limits and hosting. They get their own hosting plan after `main` is updated, as Echelon did.
@@ -55,10 +57,10 @@ One fresh Claude Code session each. End every session by pushing, updating `docs
 ```
 itera-frontend/src/
   main.jsx, App.jsx (routes only), index.css (tokens, ruled lines, flip, print)
-  lib/      api.js  sse.js  storage.js  dates.js  richText.jsx
+  lib/      api.js  sse.js  storage.js  dates.js  theme.js  richText.jsx
   store/    authStore.js
   hooks/    usePathway.js  useProgress.js  useBuildStream.js  useGuide.js
-  ui/       Button.jsx  Field.jsx  Notice.jsx  Panel.jsx  Shell.jsx  TopBar.jsx
+  ui/       Button.jsx  Field.jsx  Notice.jsx  Panel.jsx  Shell.jsx  ThemeMenu.jsx  TopBar.jsx
   features/
     start/    StartPage.jsx
     pathway/  PathwayPage.jsx BuildingView.jsx StepNav.jsx StepCard.jsx FormalRoute.jsx Books.jsx ReviewBox.jsx MyPathwaysPage.jsx
@@ -100,14 +102,16 @@ Routes: `/` · `/p/:pid` · `/p/:pid/step/:n` · `/p/:pid/step/:n/recall` · `/p
 - Create: `DESIGN.md` (repo root), everything in `src/lib/` except `richText.jsx`, everything in `src/ui/`, `src/tests/fakeApi.js`, `public/icon.svg`
 - Modify: `package.json`, `vite.config.js`, `index.html`, `src/main.jsx`, `src/App.jsx`, `src/index.css`
 - Delete: `src/pages/`, `src/components/`, `src/App.css`, `src/services/`, `src/store/themeStore.js`, `src/assets/`, `src/utils/`, `public/vite.svg`, `tailwind.config.js`, `postcss.config.js`, `SPRINT2_REVIEW.md`, the two old tests
-- Test: `src/tests/api.test.js`, `src/tests/storage.test.js`, `src/tests/shell.test.jsx`
+- Test: `src/tests/api.test.js`, `src/tests/storage.test.js`, `src/tests/theme.test.jsx`, `src/tests/tokens.test.js`, `src/tests/shell.test.jsx`
 
 **Interfaces:**
 - `api.js`: `async api(path, {method, body, signal}) -> data`. Throws `ApiError {status, message}`; `message` is the API's `detail` (joined when it is a list) or "Can't reach Itera. Check that it's running, then try again." when the request never arrived. Adds the bearer token when signed in. On a 401 from anything but sign-in, clears the token and throws; it does not navigate.
 - `sse.js`: `async *sse(path, {method, body, signal})` yields `{type, ...data}` for each event and ignores comment lines. Used for both streams.
 - `storage.js`: `read(key, fallback)`, `write(key, value) -> boolean`; both swallow storage errors. Keys: `itera-pathways` (`[{id, title, created_at}]`, newest first, at most 50, the claim limit), `itera-checks` (`{pid: {step_id: [int]}}`), `itera-draft:<step_id>` (`{text, built}`), `itera-route-closed` (`[pid]`).
 - `dates.js`: `endOfToday()`, `dayLabel(iso)` ("Today", "Tomorrow", "25 December", with the year when it isn't this one), `monthLabel(iso)`, `hoursLabel(h)` ("about 8 h").
-- `Shell` = `TopBar` + main landmark + skip link. `TopBar`: Itera, Pathways, Journal, Review box (with the due count as text, e.g. "Review box, 3 due"), sign in or the account menu; a menu button under 720 px.
+- `theme.js`: `getTheme() -> "device"|"light"|"dark"`, `setTheme(choice)`; key `itera-theme`. The resolved theme is `data-theme="light|dark"` on `<html>`, with `color-scheme` and the `theme-color` meta to match, and it follows the device live while the choice is "device". A small inline script in `index.html` sets it before first paint, so dark never flashes white.
+- `index.css`: token values as CSS variables under `[data-theme=light]` and `[data-theme=dark]`, exposed to Tailwind with `@theme inline`. Selection, caret and focus ring are themed too.
+- `Shell` = `TopBar` + main landmark + skip link. `TopBar`: Itera, Pathways, Journal, Review box (with the due count as text, e.g. "Review box, 3 due"), the theme menu, sign in or the account menu; a menu button under 720 px.
 - `DESIGN.md`: the tokens and rules from Global Constraints and the mockups README, in Impeccable's format. One page.
 - `icon.svg`: a white card with the red top rule on a blue square. Page title: "Itera: a learning pathway for any skill".
 
@@ -115,6 +119,8 @@ Routes: `/` · `/p/:pid` · `/p/:pid/step/:n` · `/p/:pid/step/:n/recall` · `/p
   - `api` sends the token, returns JSON, turns a `detail` string and a `detail` list into a message, and gives the "Can't reach Itera" message on a network error; a 401 clears the token
   - `sse` handles an event split across two chunks, two events in one chunk, and `: ping`
   - **Review Focus 3:** with `localStorage.getItem` and `setItem` throwing, `read` returns the fallback, `write` returns false, and the shell renders
+  - the theme follows the device by default, a choice wins over the device and survives a reload, and a blocked localStorage still applies the choice for the visit
+  - `tokens.test.js` reads both token sets from `index.css` and checks contrast: text pairs at least 4.5:1, field borders and the focus ring at least 3:1
   - the top bar marks the current page with `aria-current` and the skip link moves focus to main
 - [ ] **Step 2–4:** FAIL → implement → PASS; `npm run lint` and `npm run build` clean.
 - [ ] **Step 5: Commit** `feat: index-card foundation, API client and shell`
@@ -183,7 +189,7 @@ Routes: `/` · `/p/:pid` · `/p/:pid/step/:n` · `/p/:pid/step/:n/recall` · `/p
   - **Review Focus 5:** 32 steps show five links and a full list with states in words; a step without resources shows its key points
   - an unknown pathway shows "We can't find this pathway" with a link to start; a non-owner sees Track and no progress
 - [ ] **Step 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Compare a 1280×800 screenshot side by side with `Cards.dc.html` and fix what differs without a reason. **Commit** `feat: pathway screen with step cards and review box`
+- [ ] **Step 5:** Compare a 1280×800 screenshot side by side with `Cards.dc.html` and fix what differs without a reason; then the dark theme against `CardsDark.dc.html`. **Commit** `feat: pathway screen with step cards and review box`
 
 ### Task 6: My pathways
 
@@ -196,7 +202,7 @@ Routes: `/` · `/p/:pid` · `/p/:pid/step/:n` · `/p/:pid/step/:n/recall` · `/p
 - [ ] **Step 1: Write failing tests:** counts in words; delete asks first, then removes the row, and cancel keeps it; the signed-out list comes from storage; a building or failed pathway says so.
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `feat: my pathways`
-- [ ] **STOP: the owner reviews the screenshots and the running app** (start, building, pathway, my pathways, at 1280 and 360 px) and approves the look or lists changes. One round of changes, then session C.
+- [ ] **STOP: the owner reviews the screenshots and the running app** (start, building, pathway, my pathways, at 1280 and 360 px, light and dark) and approves the look or lists changes. One round of changes, then session C.
 
 ### Task 7: Recall
 
@@ -268,7 +274,7 @@ Routes: `/` · `/p/:pid` · `/p/:pid/step/:n` · `/p/:pid/step/:n/recall` · `/p
 - Modify: `src/index.css` (`@media print`)
 - Test: `src/tests/print.test.jsx`
 
-**Interfaces:** `/p/:pid/print`: a clean document with the title, budget note, before-you-start, formal route (open), every step with its goal, key points, resources with written-out URLs, problem sets with empty boxes, and the books. Black on white, no top bar, no ruled lines, steps not split across pages where they fit, A4 and Letter. A "Print" button that doesn't print. Works signed out.
+**Interfaces:** `/p/:pid/print`: a clean document with the title, budget note, before-you-start, formal route (open), every step with its goal, key points, resources with written-out URLs, problem sets with empty boxes, and the books. Black on white, no top bar, no ruled lines, light even when the app is dark, steps not split across pages where they fit, A4 and Letter. A "Print" button that doesn't print. Works signed out.
 
 - [ ] **Step 1: Write failing tests:** all steps, key points, URLs and books are present, the formal route comes before step 1, and no navigation renders.
 - [ ] **Step 2–4:** FAIL → implement → PASS; print CS50P to PDF with Playwright and look at it once.
@@ -291,7 +297,7 @@ Routes: `/` · `/p/:pid` · `/p/:pid/step/:n` · `/p/:pid/step/:n/recall` · `/p
 - Create: `itera-frontend/e2e/learner.spec.js`, `itera-frontend/e2e/shots.js`, `docs/demo.gif` (replaces the old one)
 
 - [ ] **Step 1:** Impeccable critique of every screen against `DESIGN.md` and the board, then one polish pass on what it finds. Report the findings that were left alone and why.
-- [ ] **Step 2:** `learner.spec.js` against the docker compose stack, at 1280×800 and 360×740: signed out, build "Python" and tick a problem set; press Recall, sign up, land back on the recall card with the tick kept; recall, flip, *Got it*; check the journal and the review box; ask the guide one question; open the print view; sign out. On each screen run axe (no serious or critical issues) and assert there is no sideways scroll. **Review Focus 5:** repeat the pathway screen with Linear Algebra (32 steps) and Learning Chinese.
+- [ ] **Step 2:** `learner.spec.js` against the docker compose stack, at 1280×800 and 360×740: signed out, build "Python" and tick a problem set; press Recall, sign up, land back on the recall card with the tick kept; recall, flip, *Got it*; check the journal and the review box; ask the guide one question; open the print view; sign out. On each screen, in both themes, run axe (no serious or critical issues) and assert there is no sideways scroll. **Review Focus 5:** repeat the pathway screen with Linear Algebra (32 steps) and Learning Chinese.
 - [ ] **Step 3: Timing.** Five generated pathways with the owner's keys: the median first step visible is under 10 s. Phase 3 measured 17.8 s once. If the median fails, find the cause, one fix round, then report before and after.
 - [ ] **Step 4:** Whole-branch review (one Sonnet reviewer), one fix round at most.
 - [ ] **Step 5:** Record one README GIF (start, building, card, recall flip, review box), under 6 MB. Commit `test: learner journey end-to-end` and `docs: demo of the rebuilt app`.
