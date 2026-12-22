@@ -1,5 +1,4 @@
 """Decide whether a request is covered by a catalogue course."""
-import logging
 import re
 from dataclasses import dataclass
 from typing import Awaitable, Callable, Literal
@@ -7,9 +6,7 @@ from typing import Awaitable, Callable, Literal
 from rapidfuzz import fuzz
 
 from app.models.catalogue import Course
-from app.services.llm_tracker import tracked_llm_call_with_json_retry
 
-logger = logging.getLogger(__name__)
 
 FUZZY_THRESHOLD = 90
 PREREQUISITE_THRESHOLD = 85
@@ -198,27 +195,3 @@ async def match_request(
     if match.course_id or rest == text:
         return match, rest, known
     return await match_course(text, known, courses, llm_choose), text, known
-
-
-async def llm_choose_course(skill: str, candidates: list[Course]) -> str | None:
-    """One LLM call: the candidate that teaches exactly this, or None."""
-    listing = "\n".join(f"- {c.id}: {c.title} (topics: {', '.join(c.tags or [])})" for c in candidates)
-    messages = [
-        {"role": "system", "content": (
-            "You match a learner's request to a university course. Choose a course only if its main "
-            "subject IS what the learner wants to learn. A course that teaches only a tool or one "
-            "part of the goal (for example a Python course for 'security engineer using Python') is "
-            "not a match. When in doubt, answer null. Reply with JSON only: "
-            '{"course_id": "<id from the list>"} or {"course_id": null}.'
-        )},
-        {"role": "user", "content": f"Request: {skill}\n\nCourses:\n{listing}"},
-    ]
-    try:
-        reply = await tracked_llm_call_with_json_retry(
-            messages, call_type="match_course", temperature=0, max_tokens=100, max_retries=1,
-        )
-    except Exception as e:  # noqa: BLE001 - no choice means "generate instead"
-        logger.warning("[Matcher] LLM choice failed: %s", e)
-        return None
-    choice = reply.get("course_id") if isinstance(reply, dict) else None
-    return choice if choice in {c.id for c in candidates} else None

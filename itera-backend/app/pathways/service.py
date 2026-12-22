@@ -17,7 +17,7 @@ from app.pathways.anchored import build_anchored, place_books
 from app.pathways.books import find_books, reading_cache_key
 from app.pathways.drafts import PathwayDraft, StepDraft
 from app.pathways.generated import OutlineError, build_generated
-from app.pathways.matcher import llm_choose_course, match_request, normalise_skill
+from app.pathways.matcher import match_request, normalise_skill, split_background
 from app.pathways.stream import broadcaster
 from app.schemas.pathways import PathwayRequest
 
@@ -142,14 +142,54 @@ async def _run(db: AsyncSession, client: httpx.AsyncClient, pid: str) -> None:
     courses = await load_courses(db)
     await db.commit()  # hand the connection back: the LLM calls below can take minutes
     by_id = {c.id: c for c in courses}
-    choose = llm_choose_course if await llm_available() else None
-    # Matched again with the model; what it settles on is what the pathway is built from.
-    match, text, background = await match_request(request["text"], request.get("background"), courses, choose)
+    offered: list[Course] = []
+
+    async def note_offered(skill: str, candidates: list[Course]) -> None:
+        """No rule matched: the outline request is offered these, so matching costs no request of its own."""
+        if not offered:
+            offered.extend(candidates)
+
+    asked = request["text"], request.get("background")
+    match, text, background = await match_request(*asked, courses, note_offered)
     request = {**request, "text": text, **({"background": background} if background else {})}
     pathway.request, pathway.skill, pathway.title = request, normalise_skill(text) or text, text
+    course_id = match.course_id
 
-    if match.course_id:
-        course = by_id[match.course_id]
+    if not course_id:
+        async def on_step(position: int, step: StepDraft) -> None:
+            row = _step_row(pid, position, step)
+            db.add(row)
+            await db.commit()
+            rows.append(row)
+            broadcaster.publish(pid, {"type": "step", "step": step_payload(row)})
+
+        async def on_videos(steps: list[StepDraft]) -> None:
+            # The page reads them when it refetches at "done"; its cards are already up.
+            for row, step in zip(rows, steps):
+                row.resources = list(step.resources)
+            await db.commit()
+
+        rows: list[PathwayStep] = []
+        turns = _generating.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(GENERATING_AT_ONCE))
+        async with turns:
+            draft = await build_generated(
+                pathway.skill, request, courses, {c.id: c.units for c in courses}, client, db,
+                get_settings().youtube_api_key or None, on_step, offered=offered, on_videos=on_videos,
+            )
+        course_id = draft.course_id
+        if course_id:  # the outline named a course; what the learner knows goes with the background
+            text, background = split_background(*asked)
+            request = {**request, "text": text, **({"background": background} if background else {})}
+            pathway.request, pathway.skill, pathway.title = request, normalise_skill(text) or text, text
+        else:
+            db.add_all(_book_rows(pid, draft.books))
+            _finish_fields(pathway, draft)
+            await db.commit()
+            if draft.books:
+                broadcaster.publish(pid, _books_event(draft.books, {}))
+
+    if course_id:
+        course = by_id[course_id]
         draft = await build_anchored(
             course, course.units, request.get("background"), by_id, client, db, skill=pathway.skill,
             weeks=request.get("weeks"), hours_per_week=request.get("hours_per_week"),
@@ -165,24 +205,6 @@ async def _run(db: AsyncSession, client: httpx.AsyncClient, pid: str) -> None:
         elif draft.books:
             step_books = {row.position: row.book for row in rows if row.book}
             broadcaster.publish(pid, _books_event(draft.books, step_books))
-    else:
-        async def on_step(position: int, step: StepDraft) -> None:
-            row = _step_row(pid, position, step)
-            db.add(row)
-            await db.commit()
-            broadcaster.publish(pid, {"type": "step", "step": step_payload(row)})
-
-        turns = _generating.setdefault(asyncio.get_running_loop(), asyncio.Semaphore(GENERATING_AT_ONCE))
-        async with turns:
-            draft = await build_generated(
-                pathway.skill, request, courses, {c.id: c.units for c in courses}, client, db,
-                get_settings().youtube_api_key or None, on_step,
-            )
-        db.add_all(_book_rows(pid, draft.books))
-        _finish_fields(pathway, draft)
-        await db.commit()
-        if draft.books:
-            broadcaster.publish(pid, _books_event(draft.books, {}))
     broadcaster.publish(pid, {"type": "done"})
 
 

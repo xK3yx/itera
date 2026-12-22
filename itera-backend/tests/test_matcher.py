@@ -4,7 +4,7 @@ from app.catalogue.schema import load_catalogue
 from app.catalogue.sync import CATALOGUE_PATH
 from app.models.catalogue import Course
 from app.pathways import matcher
-from app.pathways.matcher import llm_choose_course, match_course, normalise_skill, prerequisite_met
+from app.pathways.matcher import match_course, normalise_skill, prerequisite_met
 
 
 def _course(cid, title, level="beginner", priority=1, tags=(), aliases=(), prerequisites=()):
@@ -115,35 +115,6 @@ async def test_llm_unknown_id_is_none():
 
     result = await match_course("knitting", None, COURSES, choose)
     assert (result.course_id, result.method) == (None, "none")
-
-
-@pytest.mark.asyncio
-@pytest.mark.parametrize("reply, expected", [
-    ({"course_id": "cs50p"}, "cs50p"),
-    ({"course_id": "nope"}, None),
-    ({"course_id": None}, None),
-    (["cs50p"], None),
-])
-async def test_llm_choose_course_validates_the_answer(monkeypatch, reply, expected):
-    calls = {}
-
-    async def fake(messages, **kwargs):
-        calls.update(kwargs, messages=messages)
-        return reply
-
-    monkeypatch.setattr(matcher, "tracked_llm_call_with_json_retry", fake)
-    assert await llm_choose_course("python", [CS50P, CS50X]) == expected
-    assert calls["call_type"] == "match_course" and calls["temperature"] == 0
-    assert "cs50x" in calls["messages"][-1]["content"]
-
-
-@pytest.mark.asyncio
-async def test_llm_choose_course_failure_is_none(monkeypatch):
-    async def boom(messages, **kwargs):
-        raise RuntimeError("rate limited")
-
-    monkeypatch.setattr(matcher, "tracked_llm_call_with_json_retry", boom)
-    assert await llm_choose_course("python", [CS50P]) is None
 
 
 @pytest.mark.parametrize("text, request_text, moved", [

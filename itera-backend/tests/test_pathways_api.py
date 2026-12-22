@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -12,12 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
 from app.catalogue.sync import sync_catalogue
+from app.config import get_settings
 from app.database import Base, get_db
 from app.main import app
 from app.models.pathway import Pathway, PathwayStep
 from app.models.progress import RecallEntry, ReviewCard
 from app.models.user import User
-from app.pathways import generated, service
+from app.pathways import books, generated, service
+from app.services import llm_tracker
 from tests.conftest import register
 
 pytestmark = pytest.mark.asyncio
@@ -75,9 +78,6 @@ async def env(tmp_path, monkeypatch):
     async def available():
         return llm["on"]
 
-    async def no_choice(skill, candidates):
-        return None
-
     async def outline_reply(messages, **kwargs):
         return {"title": "Watercolour", "steps": [
             {"title": f"Topic {n}", "goal": "Paint", "hours": 3, "key_points": ["a", "b", "c"],
@@ -89,7 +89,6 @@ async def env(tmp_path, monkeypatch):
     monkeypatch.setattr(service, "session_factory", factory)
     monkeypatch.setattr(service, "new_client", web.client)
     monkeypatch.setattr(service, "llm_available", available)
-    monkeypatch.setattr(service, "llm_choose_course", no_choice)
     monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", outline_reply)
     monkeypatch.setattr(generated, "llm_propose_books", no_books)
     app.dependency_overrides[get_db] = override
@@ -335,18 +334,52 @@ async def test_what_the_learner_knows_is_saved_as_background(env):
     assert saved.request["text"] == "python" and saved.request["background"] == "I know Excel"
 
 
-async def test_the_model_can_fall_back_to_the_full_text(env, monkeypatch):
-    """The rest ("something fun") matches nothing, so the whole request is matched and kept."""
-    async def choose(skill, candidates):
-        return candidates[0].id if "python" in skill else None
+async def test_the_outline_request_can_choose_a_course(env, monkeypatch):
+    """No rule matches "scripting", so the request that would outline it is offered the courses."""
+    asked = []
 
-    monkeypatch.setattr(service, "llm_choose_course", choose)
-    pid = await _built(env, "something fun, I know python")
+    async def reply(messages, **kwargs):
+        asked.append(" ".join(m["content"] for m in messages))
+        return {"course_id": "cs50p"}
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", reply)
+    pid = await _built(env, "scripting, I know Excel")
     async with env.factory() as db:
         saved = await db.get(Pathway, pid)
-    assert saved.kind == "anchored" and saved.status == "ready"
-    assert saved.skill == "something fun i know python"
-    assert saved.request["text"] == "something fun, I know python"
+    assert saved.kind == "anchored" and saved.status == "ready" and saved.course_id == "cs50p"
+    assert saved.request["text"] == "scripting" and saved.request["background"] == "I know Excel"
+    assert len(asked) == 1 and "cs50p: " in asked[0]
+    assert (await _get(env, pid))["steps"]
+
+
+async def test_an_ai_written_pathway_needs_three_requests(env, monkeypatch):
+    """Counted at the provider, so nothing that reaches the model can slip past."""
+    asked = []
+    steps = [{"title": f"Topic {n}", "goal": "Paint", "hours": 3, "key_points": ["a", "b", "c"]}
+             for n in range(1, 7)]
+    replies = {"You plan self-study": {"title": "Watercolour", "steps": steps},
+               "You choose a video": {"videos": {str(n): 2 for n in range(1, 7)}},
+               "You recommend real": {"books": []}}
+
+    async def provider(messages, temperature, max_tokens):
+        kind = next(k for k in replies if messages[0]["content"].startswith(k))
+        asked.append(kind)
+        return json.dumps(replies[kind]), "model", "groq"
+
+    async def videos(client, key, query, language, **kwargs):
+        return [{"title": t, "url": f"https://www.youtube.com/watch?v={t}", "channel": "c"} for t in ("a", "b")]
+
+    monkeypatch.setitem(llm_tracker._PROVIDER_CALLS, "groq", provider)
+    monkeypatch.setitem(llm_tracker._PROVIDER_CALLS, "ollama", provider)
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", llm_tracker.tracked_llm_call_with_json_retry)
+    monkeypatch.setattr(generated, "llm_propose_books", books.llm_propose_books)
+    monkeypatch.setattr(generated, "find_youtube", videos)
+    monkeypatch.setattr(get_settings(), "youtube_api_key", "key")
+    pid = await _built(env, "watercolour painting")
+    assert asked == list(replies)
+    saved = await _get(env, pid)
+    assert saved["status"] == "ready"
+    assert [[r["title"] for r in s["resources"] if r["kind"] == "video"] for s in saved["steps"]] == [["b"]] * 6
 
 
 async def test_no_connection_is_held_while_the_outline_is_written(env, monkeypatch):

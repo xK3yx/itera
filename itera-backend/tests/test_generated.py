@@ -673,85 +673,96 @@ async def test_with_no_language_named_nothing_is_dropped(db_session, llm, monkey
     assert len(draft.steps[0].videos) == len(MIXED)
 
 
-def _chooser(monkeypatch, *replies, outline_reply=None):
-    """Answers the video choices with `replies` in turn, the last one for good."""
+def _chooser(monkeypatch, reply, outline_reply=None):
+    """Answers the outline, then the one video choice."""
     asked = []
 
     async def call(messages, **kwargs):
         if kwargs["call_type"] == "pathway_outline":
-            return outline_reply
+            return outline_reply or _outline()
         asked.append((" ".join(m["content"] for m in messages), kwargs))
-        reply = replies[min(len(asked), len(replies)) - 1]
         if isinstance(reply, Exception):
             raise reply
         return reply
 
-    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", call)
-    return asked
-
-
-@pytest.mark.parametrize("reply, shown", [
-    ({"video": 2}, ["b"]),
-    ({"video": 0}, []),
-    ({"video": 4}, ["a", "b", "c"]),
-    ({"video": "2"}, ["a", "b", "c"]),
-    ({"video": True}, ["a", "b", "c"]),
-    ({}, ["a", "b", "c"]),
-    (["b"], ["a", "b", "c"]),
-    (RuntimeError("rate limited"), ["a", "b", "c"]),
-])
-async def test_the_model_chooses_the_video(db_session, monkeypatch, reply, shown):
-    asked = _chooser(monkeypatch, reply)
-    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b", "c"))
-    async with _client() as client:
-        draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
-                                platforms=PLATFORMS, languages={"python"})
-    assert [v["title"] for v in draft.videos] == shown
-    assert len(asked) == 1
-    prompt, kwargs = asked[0]
-    for told in ("Washes", "Understand Washes", "one; two; three", "python", "1. a (channel: a)", "3. c (channel: c)"):
-        assert told in prompt
-    assert kwargs["temperature"] == 0 and kwargs["max_retries"] == 0
-
-
-async def test_a_dead_video_is_not_offered_and_no_results_ask_nothing(db_session, monkeypatch):
-    asked = _chooser(monkeypatch, {"video": 1})
-    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
-    async with _client(dead=["https://www.youtube.com/watch?v=a"]) as client:
-        draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
-                                platforms=PLATFORMS)
-    assert [v["title"] for v in draft.videos] == ["b"] and "1. b" in asked[0][0]
-    monkeypatch.setattr(generated, "find_youtube", _videos())
-    async with _client() as client:
-        await fill_step(_step("Glazes"), "watercolour", [], {}, client, db_session, "key", platforms=PLATFORMS)
-    assert len(asked) == 1
-
-
-async def test_a_slow_choice_falls_back_to_the_ranking(db_session, monkeypatch):
-    async def slow(*args, **kwargs):
-        await asyncio.sleep(5)
-
-    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", slow)
-    monkeypatch.setattr(generated, "CHOOSE_TIMEOUT_S", 0.05)
-    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
-    async with _client() as client:
-        draft = await asyncio.wait_for(fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
-                                                 platforms=PLATFORMS), 2)
-    assert [v["title"] for v in draft.videos] == ["a", "b"]
-
-
-async def test_a_video_is_used_again_only_when_the_model_picks_it_again(db_session, monkeypatch):
-    # The model picks the first for two steps, then none, then fails: ranking then skips the used one.
-    _chooser(monkeypatch, {"video": 1}, {"video": 1}, {"video": 0}, RuntimeError(), outline_reply=_outline())
-    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
-    monkeypatch.setattr(generated, "FILL_AT_ONCE", 1)
-
     async def no_books(*args, **kwargs):
         return []
 
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", call)
     monkeypatch.setattr(generated, "find_books", no_books)
-    draft, _ = await _build(db_session, {"text": "watercolour"}, yt_key="key")
-    assert _shown(draft)[:4] == [["a"], ["a"], [], ["b"]]
+    return asked
+
+
+async def test_one_request_chooses_every_video_after_the_cards(db_session, monkeypatch):
+    asked = _chooser(monkeypatch, {"videos": {"1": 2, "2": 0, "3": 7, "4": "1", "5": True}})
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b", "c"))
+    at_hand_over, handed_videos = [], []
+
+    async def on_step(position, step):
+        at_hand_over.append((len(asked), [r for r in step.resources if r["kind"] == "video"]))
+
+    async def on_videos(steps):
+        handed_videos.append(len(steps))
+
+    async with _client() as client:
+        draft = await build_generated("watercolour", {"text": "watercolour", "goal": "Paint"}, [], {}, client,
+                                      db_session, "key", on_step, platforms=PLATFORMS, on_videos=on_videos)
+    assert at_hand_over == [(0, [])] * 6  # no card waited for the choice
+    assert len(asked) == 1 and handed_videos == [6]
+    # 1 is chosen; 2 has none; 3 to 6 are unusable or missing, so ranking gives the next unused one.
+    assert _shown(draft) == [["b"], [], ["a"], ["c"], ["a"], ["a"]]
+    prompt, kwargs = asked[0]
+    for told in ("Step 1: Topic 1", "Goal: Understand Topic 6", "1. a (channel: a)", "3. c (channel: c)"):
+        assert told in prompt
+    assert kwargs["call_type"] == "video_choice" and kwargs["temperature"] == 0 and kwargs["max_retries"] == 0
+
+
+async def test_the_choice_is_told_the_learners_language(db_session, monkeypatch):
+    asked = _chooser(monkeypatch, {"videos": {}})
+    monkeypatch.setattr(generated, "find_youtube", _videos("a"))
+    await _build(db_session, {"text": "data structures", "background": "I know Python"}, yt_key="key")
+    assert "programming language: python" in asked[0][0]
+
+
+@pytest.mark.parametrize("reply", [RuntimeError("rate limited"), ["a"], {}, {"videos": [1]}, "slow"])
+async def test_a_failed_choice_uses_the_ranking_for_every_step(db_session, monkeypatch, reply):
+    _chooser(monkeypatch, reply)
+    if reply == "slow":
+        async def slow(messages, **kwargs):
+            if kwargs["call_type"] == "pathway_outline":
+                return _outline()
+            await asyncio.sleep(5)
+
+        monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", slow)
+        monkeypatch.setattr(generated, "CHOOSE_TIMEOUT_S", 0.05)
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
+    draft, _ = await asyncio.wait_for(_build(db_session, {"text": "watercolour"}, yt_key="key"), 3)
+    assert _shown(draft) == [["a"], ["b"], ["a"], ["a"], ["a"], ["a"]]
+
+
+async def test_a_dead_video_is_not_offered_and_no_results_ask_nothing(db_session, monkeypatch):
+    asked = _chooser(monkeypatch, {"videos": {}})
+    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
+    await _build(db_session, {"text": "watercolour"}, dead=["https://www.youtube.com/watch?v=a"], yt_key="key")
+    assert "1. b" in asked[0][0] and "(channel: a)" not in asked[0][0]
+    monkeypatch.setattr(generated, "find_youtube", _videos())
+    await _build(db_session, {"text": "glazing"}, yt_key="key")
+    assert len(asked) == 1
+
+
+async def test_the_outline_may_name_a_course_that_teaches_exactly_this(llm):
+    course = Course(id="cs50p", title="CS50 Python", tags=["python"])
+    fake = llm({"course_id": "cs50p"})
+    assert await outline("scripting", {"text": "scripting"}, [course]) == {"course_id": "cs50p"}
+    assert "cs50p: CS50 Python (topics: python)" in fake.text()
+    assert len(fake.calls) == 1 and fake.calls[0][1]["temperature"] == 0
+
+
+@pytest.mark.parametrize("chosen", ["nope", "cs50p"])
+async def test_a_course_that_was_not_offered_is_not_taken(llm, chosen):
+    fake = llm({"course_id": chosen}, _outline())
+    assert len((await outline("scripting", {"text": "scripting"}))["steps"]) == 6
+    assert len(fake.calls) == 2
 
 
 async def test_the_prompt_asks_for_the_core_topics_of_an_introductory_course(llm):
