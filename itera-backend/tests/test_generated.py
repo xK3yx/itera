@@ -865,3 +865,11 @@ async def test_a_plan_still_missing_a_topic_is_used_anyway(llm):
 async def test_a_muddled_topic_list_never_fails_the_plan(llm, junk):
     fake, result = await _asked(llm, _plan() | junk)
     assert len(fake.calls) == 2 and len(result["steps"]) == 6
+
+
+async def test_the_topic_list_is_the_courses_own_and_every_topic_gets_a_step(llm):
+    # The real model dropped hash tables from its list to fit the time, and listed topics it gave no step.
+    fake, _ = await _asked(llm, _plan())
+    prompt = fake.text()
+    assert "as the course's syllabus would, before thinking about the time available" in prompt
+    assert "several topics in one step" in prompt and "none left out" in prompt

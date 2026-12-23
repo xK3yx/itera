@@ -206,9 +206,11 @@ def _messages(skill: str, request: dict, courses=()) -> list[dict]:
             f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. {stack}"
             "Cover the core topics a standard introductory course on this subject teaches, within the time available, "
             "and combine smaller topics before leaving one out. "
-            f'First list those {MIN_TOPICS} to {MAX_TOPICS} topics in "core_topics", in a few words each. Then '
-            'write the steps. Then in "coverage" give every topic the number of the step that teaches it; that '
-            "step's title, goal or key points must name the topic in the same words. "
+            f'First list those {MIN_TOPICS} to {MAX_TOPICS} topics in "core_topics", in a few words each, as the '
+            "course's syllabus would, before thinking about the time available: name each main thing it teaches, "
+            "not only broad areas. Then write the steps; when time is short, put several topics in one step. Then "
+            'in "coverage" give every topic in core_topics, none left out, the number of the step that teaches it; '
+            "that step's title, goal or key points must name the topic in the same words. "
             "For each step give up to 2 short titles of encyclopedia articles about its topic. "
             "The title is a plain name for what they will learn, without words like \"Self-Study Pathway\". "
             f"{_ON_PAPER if route and route.gated else _HANDS_ON}"
