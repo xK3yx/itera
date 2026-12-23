@@ -15,7 +15,7 @@ function parse(block) {
 }
 
 export async function* sse(path, options) {
-  const response = await request(path, options)
+  const response = await request(path, { ...options, stream: true })
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
