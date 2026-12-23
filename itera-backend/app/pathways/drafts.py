@@ -31,6 +31,7 @@ class PathwayDraft:
     formal_route: dict | None = None
     formal_route_collapsed: bool = False
     videos_waiting: bool = False  # the search was cut short and a step has no video
+    video_course: dict | None = None  # the best whole playlist, shown once; {} while still to be found
     pending_books: bool = False  # books still to be looked up after the steps are saved
 
 

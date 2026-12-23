@@ -46,6 +46,8 @@ def _links_of(pathway: Pathway) -> list[str]:
     urls = [item["url"] for item in pathway.before_you_start or []]
     if pathway.next_course:
         urls.append(pathway.next_course["url"])
+    if pathway.video_course:
+        urls.append(pathway.video_course["url"])
     for step in pathway.steps:
         urls += [r["url"] for r in step.resources or []]
         urls += [s["url"] for s in step.problem_sets or [] if "url" in s]  # a hands-on task has no link
@@ -86,6 +88,8 @@ def _repair(pathway: Pathway, dead: set[str], course: Course | None) -> dict:
         pathway.before_you_start = before
     if pathway.next_course and pathway.next_course["url"] in dead:
         pathway.next_course = None
+    if pathway.video_course and pathway.video_course["url"] in dead:
+        pathway.video_course = None
     return renumbered
 
 

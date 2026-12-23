@@ -11,6 +11,7 @@ import Button from '../../ui/Button'
 import ExternalLink from '../../ui/ExternalLink'
 import Notice from '../../ui/Notice'
 import Books from './Books'
+import CourseVideo from './CourseVideo'
 import FormalRoute from './FormalRoute'
 import ReviewBox from './ReviewBox'
 import StepCard from './StepCard'
@@ -158,6 +159,7 @@ export default function PathwayView({ pathway }) {
             <ExternalLink href={pathway.next_course.url}>{pathway.next_course.title}</ExternalLink>
           </section>
         )}
+        <CourseVideo course={pathway.video_course} />
         <Books books={pathway.books} pending={pathway.books_pending} />
       </div>
       {desk && box}

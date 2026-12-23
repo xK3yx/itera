@@ -189,6 +189,14 @@ export default function PrintPage() {
               <Address url={pathway.next_course.url} />
             </Section>
           )}
+          {pathway.video_course && (
+            <Section title="Whole course on video">
+              <p>
+                {pathway.video_course.title} · {pathway.video_course.channel}
+              </p>
+              <Address url={pathway.video_course.url} />
+            </Section>
+          )}
           {pathway.books.length > 0 && (
             <Section title="Books">
               <ul className="grid gap-2">

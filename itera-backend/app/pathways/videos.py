@@ -1,7 +1,8 @@
-"""The videos for a pathway: one playlist search for the skill, then each step's pick from inside them.
+"""The videos for a pathway: the skill's playlists and each step's pick from inside them, then one search
+each for the first steps left without.
 
-A search is YouTube's scarce allowance (about 100 a day), so it is made once for a skill and saved with
-its videos for 30 days. Reading the playlists costs 1 unit a call.
+A search is YouTube's scarce allowance (about 100 a day), so a pathway spends at most three, and what each
+finds is saved for 30 days. Reading playlists and videos costs 1 unit a call.
 """
 import asyncio
 import logging
@@ -21,6 +22,8 @@ from app.services import resource_search as rs
 logger = logging.getLogger(__name__)
 
 SEARCHES = ("full course", "tutorial for beginners")  # the second says the same thing in other words
+MAX_SEARCHES = 3  # for one pathway: the playlist searches, then single steps with what is left
+SINGLES_READ = 25  # results looked through in a search for one step
 PLAYLISTS_KEPT = 4
 PLAYLIST_LIMIT = 100  # videos read from each
 PER_STEP = 5
@@ -34,7 +37,7 @@ _FITS = 2  # one word of the step's title, or two of its key points
 class Found:
     candidates: list[list[dict]]  # per step, best first: {"title", "url", "channel"}
     stopped: Exception | None = None  # quota or an error cut the search short
-    playlist: dict | None = None  # the best one that passed, for a step left with nothing
+    playlist: dict | None = None  # the best one that passed: the whole course on video
 
 
 async def _playlist_videos(client: httpx.AsyncClient, key: str, playlist: str) -> list[str]:
@@ -94,6 +97,21 @@ async def _search(client, key: str, skill: str, language: str | None, words: str
     return {"playlists": playlists, "videos": list(videos.values())}
 
 
+async def _search_step(client, key: str, query: str, language: str | None) -> list[dict]:
+    """Single videos for one step, in YouTube's order, with the same checks as those from a playlist."""
+    words = query if not language or language in rs.languages_in(query) else f"{query} {language}"
+    found = await rs._yt_search(client, key, words, "video", maxResults=SINGLES_READ)
+    ids = [c["id"] for c in found if rs._passes_text_checks(c, query, language)]
+    usable = await _usable(client, key, ids)
+    return [usable[v] for v in ids if v in usable]
+
+
+def _ranked(found: list[dict], asked: str, allowed: Callable[[str], bool]) -> list[dict]:
+    fits = sorted((v for v in found if allowed(v["title"])), key=lambda v: rs.is_exam_cram(v["title"], asked))
+    return [{"title": v["title"], "url": f"https://www.youtube.com/watch?v={v['id']}", "channel": v["channel"]}
+            for v in fits[:PER_STEP]]
+
+
 def _stem(word: str) -> str:
     """"glazing" and "glaze", "formatting" and "format", "speeches" and "speech" are one word."""
     if len(word) > 5 and word.endswith("ing"):
@@ -150,9 +168,9 @@ def _match(step, skill: str, pool: dict, allowed: Callable[[str], bool]) -> list
 def _candidates(steps, skill: str, pool: dict, allowed) -> tuple[list[list[dict]], int, dict | None]:
     """(each step's candidates, how many steps have no fitting video, the best whole playlist)."""
     matched = [_match(step, skill, pool, allowed) for step in steps]
-    fallback = next(({"title": p["title"], "url": f"https://www.youtube.com/playlist?list={p['id']}",
-                      "channel": p["channel"]} for p in pool["playlists"] if allowed(p["title"])), None)
-    return [m + [fallback] if fallback else m for m in matched], sum(not m for m in matched), fallback
+    best = next(({"title": p["title"], "url": f"https://www.youtube.com/playlist?list={p['id']}",
+                  "channel": p["channel"]} for p in pool["playlists"] if allowed(p["title"])), None)
+    return matched, sum(not m for m in matched), best
 
 
 async def step_videos(
@@ -165,43 +183,65 @@ async def step_videos(
     *,
     allowed: Callable[[str], bool] = lambda title: True,
     lock: asyncio.Lock | None = None,
+    wanted: set[int] | None = None,
 ) -> Found:
-    """Candidates for every step, with at most two searches. Never raises for YouTube's sake.
+    """Candidates for every step, with at most three searches. Never raises for YouTube's sake.
 
-    `lock` is held only around database work, so the caller's session can be shared."""
+    `wanted` limits the single-step searches to those positions in `steps` (from 0). `lock` is held only
+    around database work, so the caller's session can be shared."""
     lock = lock or asyncio.Lock()
-    cache_key = f"{rs.RULES_VERSION}:videos:{language or ''}:{skill}"
-    async with lock:
-        row = (await db.execute(select(ResourceCache.resources, ResourceCache.created_at)
-                                .where(ResourceCache.search_query == cache_key))).first()
-    pool, saved_at = None, datetime.now(timezone.utc)
-    if row and saved_at - as_utc(row[1]) < FRESH_FOR:
-        pool, saved_at = row[0], as_utc(row[1])
+    now = datetime.now(timezone.utc)
 
-    async def search(words: str, seen: set[str]) -> dict:
-        return await asyncio.wait_for(_search(client, key, skill, language, words, seen), SEARCH_TIMEOUT_S)
+    async def saved(cache_key: str) -> tuple[dict, datetime] | None:
+        async with lock:
+            row = (await db.execute(select(ResourceCache.resources, ResourceCache.created_at)
+                                    .where(ResourceCache.search_query == cache_key))).first()
+        return (row[0], as_utc(row[1])) if row and now - as_utc(row[1]) < FRESH_FOR else None
 
-    async def save() -> None:
+    async def save(cache_key: str, found: dict, at: datetime) -> None:
         async with lock:
             await upsert(db, ResourceCache,
-                         [{"search_query": cache_key, "resources": pool, "created_at": saved_at}], "search_query")
+                         [{"search_query": cache_key, "resources": found, "created_at": at}], "search_query")
             await db.commit()
 
+    spent = 0  # searches this call made: what is saved costs none
+
+    async def spend(search) -> object:
+        nonlocal spent
+        spent += 1
+        return await asyncio.wait_for(search, SEARCH_TIMEOUT_S)
+
+    pool_key = f"{rs.RULES_VERSION}:videos:{language or ''}:{skill}"
+    pool, saved_at = await saved(pool_key) or (None, now)
     stopped = None
     candidates, playlist = [[] for _ in steps], None
     try:
         if pool is None:
-            pool = {**await search(SEARCHES[0], set()), "searches": 1}
-            await save()
+            pool = {**await spend(_search(client, key, skill, language, SEARCHES[0], set())), "searches": 1}
+            await save(pool_key, pool, saved_at)
         candidates, without, playlist = _candidates(steps, skill, pool, allowed)
         if 2 * without > len(steps) and pool["searches"] < len(SEARCHES):
-            more = await search(SEARCHES[1], {p["id"] for p in pool["playlists"]})
+            seen = {p["id"] for p in pool["playlists"]}
+            more = await spend(_search(client, key, skill, language, SEARCHES[1], seen))
             have = {v["id"] for v in pool["videos"]}
             pool = {"playlists": pool["playlists"] + more["playlists"],
                     "videos": pool["videos"] + [v for v in more["videos"] if v["id"] not in have],
                     "searches": 2}
-            await save()
+            await save(pool_key, pool, saved_at)
             candidates, _, playlist = _candidates(steps, skill, pool, allowed)
+        for at, step in enumerate(steps):  # step 1 first
+            if candidates[at] or (wanted is not None and at not in wanted):
+                continue
+            query = f"{step.title} {skill}"
+            step_key = f"{rs.RULES_VERSION}:step-video:{language or ''}:{query}"
+            if hit := await saved(step_key):
+                found = hit[0]["videos"]
+            elif spent < MAX_SEARCHES:
+                found = await spend(_search_step(client, key, query, language))
+                await save(step_key, {"videos": found}, now)
+            else:
+                continue
+            candidates[at] = _ranked(found, query, allowed)
     except Exception as e:  # noqa: BLE001 - quota or network; the message can hold the API key
         logger.warning("[Videos] search for '%s' stopped: %s", skill, type(e).__name__)
         stopped = e

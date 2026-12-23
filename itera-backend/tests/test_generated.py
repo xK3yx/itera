@@ -374,7 +374,7 @@ async def test_a_youtube_error_still_builds_every_step(db_session, llm):
     assert len(draft.steps) == 6 and _shown(draft) == [[]] * 6
 
 
-async def test_a_build_makes_one_search_and_fetches_no_youtube_page(db_session, llm):
+async def test_a_build_makes_at_most_three_searches_and_fetches_no_youtube_page(db_session, llm):
     titles = ["Hash Tables", "Sorting", "Linked Lists", "Binary Search Trees", "Introduction", "Merge Sort"]
     llm(_outline(titles))
     youtube, pages = YouTube(COURSE), []
@@ -391,7 +391,7 @@ async def test_a_build_makes_one_search_and_fetches_no_youtube_page(db_session, 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         draft = await build_generated("data structures and algorithms", {"text": "data structures and algorithms"},
                                       [], {}, client, db_session, "key", on_step, platforms=[])
-    assert youtube.count("search") == 1
+    assert len(youtube.queries("playlist")) == 1 and youtube.count("search") <= 3
     assert "www.youtube.com" not in pages
     assert _shown(draft)[0] == ["Hash Tables explained"]
 
@@ -904,8 +904,6 @@ async def test_a_zero_keeps_a_best_video_that_shares_two_words_of_the_step(monke
     ("excel", "Software tools", [_candidate("Software tools")]),  # generic words
     ("excel", "Formulas and functions",
      [_candidate("Charts"), _candidate("Formulas and functions")]),  # only the best-ranked counts
-    ("excel", "Formulas and functions",
-     [_candidate("Formulas and functions course", "https://www.youtube.com/playlist?list=PL1")]),  # the fallback
 ])
 async def test_a_zero_otherwise_leaves_the_step_without(monkeypatch, skill, title, candidates):
     assert await _after_a_zero(monkeypatch, title, candidates, skill) == []

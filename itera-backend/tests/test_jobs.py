@@ -75,6 +75,16 @@ async def _step(db):
 DEAD = ("lecture", "video", "set", "before", "next")
 
 
+async def test_a_dead_whole_course_is_dropped(db_session):
+    await _sweepable(db_session)
+    pathway = await db_session.get(Pathway, "p1")
+    pathway.video_course = {"title": "t", "url": "https://x.example/course", "channel": "c"}
+    await db_session.commit()
+    async with _client(lambda r: httpx.Response(404 if r.url.path == "/course" else 200)) as client:
+        await jobs.sweep_links(db_session, client)
+    assert (await db_session.get(Pathway, "p1", populate_existing=True)).video_course is None
+
+
 async def test_dead_links_are_replaced_or_dropped(db_session):
     await _sweepable(db_session)
     async with _client(lambda r: httpx.Response(404 if r.url.path.strip("/") in DEAD else 200)) as client:

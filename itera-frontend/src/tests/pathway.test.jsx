@@ -403,6 +403,26 @@ describe('the formal route', () => {
   })
 })
 
+describe('the whole course on video', () => {
+  const video_course = { title: 'Computational Neuroscience, all lectures', url: 'https://www.youtube.com/playlist?list=PL9', channel: 'Brain Lab' }
+
+  it('is shown once, with its title and channel, beside the books', async () => {
+    serve(pathway({ video_course }))
+    renderApp('/p/abc/step/1')
+    await card()
+    const region = screen.getByRole('region', { name: 'Whole course on video' })
+    expect(within(region).getByRole('link', { name: /Computational Neuroscience, all lectures/ })).toHaveAttribute('href', video_course.url)
+    expect(region).toHaveTextContent('Brain Lab')
+  })
+
+  it('is left out when there is none', async () => {
+    serve(pathway({ video_course: null }))
+    renderApp('/p/abc/step/1')
+    await card()
+    expect(screen.queryByRole('region', { name: 'Whole course on video' })).not.toBeInTheDocument()
+  })
+})
+
 describe('books', () => {
   const books = [
     { work_key: '/works/OL1W', title: 'Automate the Boring Stuff', authors: ['Al Sweigart'], year: 2015, cover_id: 12, url: 'https://openlibrary.org/works/OL1W' },

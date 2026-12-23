@@ -530,3 +530,15 @@ async def test_the_page_is_told_it_is_waiting_for_videos(env, monkeypatch):
     waiting = await _built(env, "watercolour painting")
     assert (await _get(env, waiting))["videos_waiting"] is True
     assert (await _get(env, await _built(env, "python")))["videos_waiting"] is False
+
+
+async def test_the_whole_course_on_video_is_the_pathways_own(env, monkeypatch):
+    course = {"title": "All of watercolour", "url": "https://www.youtube.com/playlist?list=PL9", "channel": "c"}
+
+    async def found(skill, language, steps, client, db, key, **kwargs):
+        return Found([[] for _ in steps], None, course)
+
+    monkeypatch.setattr(generated, "step_videos", found)
+    monkeypatch.setattr(get_settings(), "youtube_api_key", "key")
+    assert (await _get(env, await _built(env, "watercolour painting")))["video_course"] == course
+    assert (await _get(env, await _built(env, "python")))["video_course"] is None

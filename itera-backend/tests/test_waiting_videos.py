@@ -211,9 +211,10 @@ async def test_a_build_cut_short_waits(db_session, monkeypatch, youtube, waiting
 
 
 async def test_a_build_with_a_video_on_every_step_does_not_wait(db_session, monkeypatch):
-    draft = await _build(db_session, monkeypatch, YouTube(COURSE, fail={("search", 2): QUOTA}))
-    # The first search's playlist is every step's fallback.
-    assert all(any(r["url"] == listing() or "watch" in r["url"] for r in s.resources) for s in draft.steps)
+    course = {"PL1": ("Data Structures and Algorithms full course",
+                      [(f"v{n}", f"{s['title']} explained") for n, s in enumerate(PLAN["steps"])])}
+    draft = await _build(db_session, monkeypatch, YouTube(course, fail={("search", 2): QUOTA}))
+    assert all(any("watch" in r["url"] for r in s.resources) for s in draft.steps)
     assert draft.videos_waiting is False
 
 
@@ -321,3 +322,36 @@ async def test_the_job_swaps_the_playlist_only_for_a_video_of_the_step(db_sessio
     async with client(youtube) as http:
         await jobs.fill_videos(db_session, http)
     assert await _resources(db_session, "p1") == [[shown]]
+
+
+# ---------- The whole course on video ----------
+
+COURSE_VIDEO = {"title": COURSE["PL1"][0], "url": listing(), "channel": "ch-PL1"}
+
+
+async def test_a_build_keeps_the_best_playlist_for_the_whole_pathway(db_session, monkeypatch):
+    draft = await _build(db_session, monkeypatch, YouTube(COURSE))
+    assert draft.video_course == COURSE_VIDEO
+
+
+async def test_a_build_cut_short_before_any_playlist_still_wants_one(db_session, monkeypatch):
+    draft = await _build(db_session, monkeypatch, YouTube(COURSE, fail={("search", 1): QUOTA}))
+    assert draft.videos_waiting and draft.video_course == {}
+
+
+@pytest.mark.parametrize("before, after", [({}, COURSE_VIDEO), (None, None)], ids=["wanted", "built before"])
+async def test_the_job_adds_the_course_only_to_a_pathway_that_wants_one(db_session, before, after):
+    await _waiting(db_session, "p1", video_course=before)
+    async with client(YouTube(COURSE)) as http:
+        await jobs.fill_videos(db_session, http)
+    assert (await db_session.get(Pathway, "p1", populate_existing=True)).video_course == after
+
+
+async def test_the_job_searches_only_for_steps_without_a_video(db_session):
+    kept = {"kind": "video", "title": "Mine", "url": "https://www.youtube.com/watch?v=mine", "source": "c"}
+    await _waiting(db_session, "p1", skill="juggling", steps=[
+        _step(1, "Stilts", [kept]), _step(2, "Plates", [])])
+    youtube = YouTube({})
+    async with client(youtube) as http:
+        await jobs.fill_videos(db_session, http)
+    assert [q.split()[0] for q in youtube.queries("video")] == ["Plates"]

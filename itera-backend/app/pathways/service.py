@@ -133,7 +133,8 @@ def _books_event(books: list[dict], step_books: dict) -> dict:
 
 def _finish_fields(pathway: Pathway, draft: PathwayDraft) -> None:
     for name in ("kind", "title", "course_id", "before_you_start", "next_course", "budget_note",
-                 "formal_route", "formal_route_collapsed", "videos_waiting"):
+                 "formal_route", "formal_route_collapsed", "videos_waiting",
+                 "video_course"):
         setattr(pathway, name, getattr(draft, name))
     pathway.status = "ready"
     pathway.usage_hold = None  # built, so it stays counted
