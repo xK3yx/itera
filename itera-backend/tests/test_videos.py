@@ -224,3 +224,29 @@ async def test_no_results_is_not_an_error(db_session):
     found = await find(db_session, youtube, STEPS)
     assert found.stopped is None and found.candidates == [[], [], []]
     assert youtube.count("search") == 2
+
+
+@pytest.mark.parametrize("title, video", [
+    ("Glazing", "How to glaze"),
+    ("Organizing", "Organize your talk"),
+    ("Speeches", "Writing a speech"),
+    ("PivotTables", "Pivot Tables"),
+    ("Formatting", "Cell format"),
+])
+async def test_word_endings_and_joined_words_still_match(db_session, title, video):
+    course = {"PL1": ("Data Structures and Algorithms full course", [("v", video)])}
+    found = await find(db_session, YouTube(course), [step(title)])
+    assert urls(found.candidates[0]) == [watch("v"), listing()]
+
+
+async def test_a_look_alike_word_does_not_match(db_session):
+    course = {"PL1": ("Data Structures and Algorithms full course", [("v", "Formulas")])}
+    found = await find(db_session, YouTube(course), [step("Formatting")])
+    assert urls(found.candidates[0]) == [listing()]
+
+
+@pytest.mark.parametrize("word", ["Software", "File", "Architecture", "Engineering"])
+async def test_generic_words_stay_generic_after_stemming(db_session, word):
+    course = {"PL1": ("Data Structures and Algorithms full course", [("v", f"{word} tour")])}
+    found = await find(db_session, YouTube(course), [step(word)])
+    assert urls(found.candidates[0]) == [listing()]

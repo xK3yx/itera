@@ -93,24 +93,41 @@ async def _search(client, key: str, skill: str, language: str | None, words: str
     return {"playlists": playlists, "videos": list(videos.values())}
 
 
+def _stem(word: str) -> str:
+    """"glazing" and "glaze", "formatting" and "format", "speeches" and "speech" are one word."""
+    if len(word) > 5 and word.endswith("ing"):
+        word = word[:-3]
+        if word[-1] == word[-2] and word[-1] not in "ls":
+            word = word[:-1]
+    return word[:-1] if len(word) > 4 and word.endswith("e") else word
+
+
 def _words(text: str) -> set[str]:
-    """Keywords, so that "hashing" meets "hash" and "sorting" meets "sort"."""
-    return {w[:-3] if len(w) > 6 and w.endswith("ing") else w for w in rs.keywords(text)}
+    return {_stem(w) for w in rs.keywords(text)}
+
+
+def _joined(text: str) -> set[str]:
+    """"Pivot Tables" as "pivottable"."""
+    words = rs.keyword_list(text)
+    return {_stem(a + b) for a, b in zip(words, words[1:])}
+
+
+_GENERIC = {_stem(w) for w in rs.GENERIC_WORDS}  # to compare with stemmed words
 
 
 def _match(step, skill: str, pool: dict, allowed: Callable[[str], bool]) -> list[dict]:
     """The step's up to five best videos, best first."""
     shared = _words(skill)  # nearly every video in the pool has these
     title = _words(step.title) - shared
-    points = _words(" ".join(step.key_points)) - shared - title - rs.GENERIC_WORDS
+    points = _words(" ".join(step.key_points)) - shared - title - _GENERIC
     pairs = rs.phrases(step.title)
     asked = f"{skill} {step.title}"
     rank = {p["id"]: n for n, p in enumerate(pool["playlists"])}
 
     scored = []
     for position, video in enumerate(pool["videos"]):
-        words = _words(video["title"])
-        fit = (3 * len((title - rs.GENERIC_WORDS) & words) + len(title & rs.GENERIC_WORDS & words)
+        words = _words(video["title"]) | (_joined(video["title"]) & title)
+        fit = (3 * len((title - _GENERIC) & words) + len(title & _GENERIC & words)
                + len(points & words) + (2 if pairs & rs.phrases(video["title"]) else 0))
         if fit >= _FITS and allowed(video["title"]):
             order = (rs.is_exam_cram(video["title"], asked), -fit, rank[video["playlist"]], position)
