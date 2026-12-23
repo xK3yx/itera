@@ -48,6 +48,7 @@ def test_an_ipv6_visitor_is_counted_by_their_network(monkeypatch, address, count
     assert client_address(_request(address)) == counted_as
 
 
+@pytest.mark.asyncio
 async def test_another_address_in_the_same_network_gets_no_fresh_limit(env, limits, monkeypatch):  # noqa: F811
     monkeypatch.setattr(limits, "proxy_hops", 1)
 
@@ -76,6 +77,7 @@ def test_the_server_leaves_the_forwarded_header_alone(monkeypatch):
     assert asked["proxy_headers"] is False
 
 
+@pytest.mark.asyncio
 async def test_a_made_up_header_gives_no_fresh_limit(env, limits, monkeypatch):  # noqa: F811
     monkeypatch.setattr(limits, "proxy_hops", 1)
 

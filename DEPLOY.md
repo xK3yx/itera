@@ -1,5 +1,7 @@
 # Deploying Itera for free
 
+This project's own copy is at <https://itera-gold-kappa.vercel.app>.
+
 Three free services, none of which needs a card:
 
 | Part | Service | What the free plan means |
@@ -86,6 +88,8 @@ Then open the site yourself and go through it once.
 
 **Redeploying.** Merging into `main` redeploys both Render and Vercel. By hand: in Render, open the service's **Manual Deploy** menu and choose **Deploy latest commit**; in Vercel, open **Deployments**, click the **...** menu on a deployment and choose **Redeploy**. Changing `VITE_API_URL` needs a Vercel redeploy, because it is built into the site.
 
+**Passwords.** Itera sends no email. People reset a forgotten password with the recovery code they were shown at sign-up; without it the password can't be reset, and there is no admin screen that does it for them. Signed in, the **Account** page (under the username) changes a password or makes a new code.
+
 **Logs.** Render: the service's **Logs** page. Vercel: the deployment under **Deployments** (build logs). Neon: the project's **Monitoring** page.
 
 **When a limit is hit.**
@@ -96,7 +100,7 @@ Then open the site yourself and go through it once.
 | "Can't reach Itera. Try again in a minute." | the API is down, restarting or suspended | wait a minute; then look at Render's **Logs** |
 | "You've made 5 AI-written pathways today" (or guide questions, or AI feedback) | the daily limit for one person | it resets at midnight UTC; course pathways, recall and review still work. To change a limit, add its setting from [`.env.example`](.env.example) under **Environment** in Render |
 | "10 accounts have been made from your network today" | the daily limit for one network | try again tomorrow |
-| "Too many failed sign-ins" | sign-in protection | wait the minutes it says |
+| "Too many failed sign-ins" | sign-in protection (wrong passwords and wrong recovery codes) | wait the minutes it says |
 | "The free AI limit for today is used up" | Groq's free daily allowance, shared by everyone | wait a day; course pathways, recall and review still work |
 | "Some videos are still missing" | YouTube's daily quota | nothing; Itera adds them after the quota resets, when the API is awake |
 | Render says the service is suspended | the month's 750 hours or bandwidth are used up | wait for the next month |

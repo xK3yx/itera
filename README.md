@@ -4,7 +4,9 @@
 
 Itera gives you a learning pathway for a skill: ordered steps, each with real material (free university courses where one exists, videos, books) and something to practise. You can read it, print it and leave. Or you can sign up and record what you learned in your own words, and Itera brings each step back for review.
 
-It began as an internship project and has since been rebuilt. You run it on your own computer.
+**Try it: <https://itera-gold-kappa.vercel.app>.** The first visit can take about a minute, while the free server wakes up.
+
+It began as an internship project and has since been rebuilt. You can also run it on your own computer.
 
 ![A visit to Itera: typing "Sourdough baking" on the start page, step cards arriving one by one, a step card with its video, practice task and books, writing from memory and turning the recall card over to compare with the key points, and the review box showing one card due.](docs/demo.gif)
 
@@ -16,6 +18,7 @@ It began as an internship project and has since been rebuilt. You run it on your
 - **Review box and journal.** Cards come back after 1 day, 3 days, 1 week and 1 month. Your entries make a dated journal.
 - **Guide (optional).** Ask questions about your pathway. Links and books in the replies are checked; the advice is written by AI and can be wrong.
 - **Print, and light or dark.**
+- **A recovery code.** Signing up shows you a code once. If you forget your password, that code is how you set a new one.
 
 ## Run it on Windows
 
@@ -114,11 +117,17 @@ PROXY_HOPS=2
 - `PROXY_HOPS` is the number of proxies you trust in front of the API. It is 1 as shipped, for the web container. With one proxy of your own in front (for HTTPS, say) it is 2. Set it wrongly and either everyone shares one limit (too low) or a visitor can make up an address (too high).
 - The API's port is published on this computer only, so visitors must come through the web port.
 
-Sign-in protection is always on: after 10 failed sign-ins for one email from one address in 15 minutes, or 50 from one address in an hour, sign-in waits until that time has passed. Passwords can't be reset.
+Sign-in protection is always on: after 10 failed sign-ins for one email from one address in 15 minutes, or 50 from one address in an hour, sign-in waits until that time has passed. Wrong recovery codes and wrong current passwords count towards the same limits.
 
 ## Other settings
 
 All settings are in `.env`; [`.env.example`](.env.example) explains each one. Passwords and signing secrets left as `change-me` are generated on first start.
+
+## Passwords and recovery codes
+
+Itera sends no email, so a forgotten password is reset with the account's recovery code, on **Forgot your password?** on the sign-in page. The code is shown once, when you sign up, and replaced by a new one after each reset. Only a hash of it is kept. Without the code the password can't be reset.
+
+Signed in, click your username and choose **Account** to change your password or make a new recovery code (accounts made before there were codes have none until you do). Both ask for your current password. Changing or resetting a password signs the account out everywhere else.
 
 ## Data and privacy
 
