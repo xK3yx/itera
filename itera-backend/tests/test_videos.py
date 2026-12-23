@@ -250,3 +250,14 @@ async def test_generic_words_stay_generic_after_stemming(db_session, word):
     course = {"PL1": ("Data Structures and Algorithms full course", [("v", f"{word} tour")])}
     found = await find(db_session, YouTube(course), [step(word)])
     assert urls(found.candidates[0]) == [listing()]
+
+
+@pytest.mark.parametrize("title, video", [
+    ("Gather materials and tools", "What are the best supplies for beginners?"),
+    ("Art supplies", "Choosing your materials"),
+    ("Choosing a paper supply", "Paper and other materials"),
+])
+async def test_supplies_and_materials_are_one_word(db_session, title, video):
+    course = {"PL1": ("Data Structures and Algorithms full course", [("v", video)])}
+    found = await find(db_session, YouTube(course), [step(title)])
+    assert urls(found.candidates[0]) == [watch("v"), listing()]

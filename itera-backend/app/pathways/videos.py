@@ -103,8 +103,12 @@ def _stem(word: str) -> str:
     return word[:-1] if len(word) > 4 and word.endswith("e") else word
 
 
+# A plan says "materials" where a video's title says "supplies". Keys and values are stemmed words.
+_SAME_THING = {"suppli": "material", "supply": "material"}
+
+
 def _words(text: str) -> set[str]:
-    return {_stem(w) for w in rs.keywords(text)}
+    return {_SAME_THING.get(w, w) for w in map(_stem, rs.keywords(text))}
 
 
 def _joined(text: str) -> set[str]:
