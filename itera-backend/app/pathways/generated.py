@@ -26,6 +26,7 @@ from app.pathways.wikipedia import readings
 from app.services.llm_client import DailyLimitError
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
 from app.services.resource_search import LANGUAGES, keywords, languages_in, topic_language
+from app.spelling import same_spelling
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +36,7 @@ ATTEMPTS = 2
 FILL_AT_ONCE = 3
 CHOOSE_TIMEOUT_S = 30.0  # no card waits for it; long enough to sit out a per-minute limit
 TASK_MAX = 160
+WHOLE_PLAYLIST = "the whole playlist"  # the note on one shown because a step had nothing else
 
 # languages_in() needs "C programming"; these are the other ways a step title teaches C.
 _BARE_C = re.compile(
@@ -285,7 +287,7 @@ async def outline(skill: str, request: dict, courses=()) -> dict:
 
 
 def _has_words(text: str, phrase: str) -> bool:
-    return f" {phrase} " in f" {text} "
+    return f" {same_spelling(phrase)} " in f" {same_spelling(text)} "
 
 
 def _catalogue_unit(step_title: str, skill: str, courses, units_by_course):
@@ -394,9 +396,28 @@ def _has_video(resources: list[dict]) -> bool:
     return any(r["kind"] == "video" for r in resources)
 
 
+def _needs_video(resources: list[dict]) -> bool:
+    """No video of its own: none at all, or only the whole playlist standing in."""
+    return not any(r["kind"] == "video" and r.get("note") != WHOLE_PLAYLIST for r in resources)
+
+
 def _search_language(skill: str, languages: set[str]) -> str | None:
     """The programming language to search with: the skill's own, else the learner's."""
     return topic_language(skill) or next((name for name in LANGUAGES if name in languages), None)
+
+
+def _insert_watching(draft: StepDraft, resource: dict) -> None:
+    """Before the practice sites, which come last."""
+    at = next((n for n, r in enumerate(draft.resources) if r["kind"] == "practice"), len(draft.resources))
+    draft.resources.insert(at, resource)
+
+
+def _show_playlist(draft: StepDraft, playlist: dict | None) -> bool:
+    """The whole playlist, on a step with nothing to watch or read. Any number of steps may show it."""
+    if not playlist or any(r["kind"] in ("video", "lecture", "reading") for r in draft.resources):
+        return False
+    _insert_watching(draft, {**video_resources([playlist])[0], "note": WHOLE_PLAYLIST})
+    return True
 
 
 def _add_video(draft: StepDraft, used: set[str]) -> None:
@@ -405,8 +426,7 @@ def _add_video(draft: StepDraft, used: set[str]) -> None:
         return
     video = next((v for v in draft.videos if v["url"] not in used), draft.videos[0])
     used.add(video["url"])
-    at = next((n for n, r in enumerate(draft.resources) if r["kind"] == "practice"), len(draft.resources))
-    draft.resources.insert(at, video)
+    _insert_watching(draft, video)
 
 
 async def build_generated(
@@ -473,7 +493,10 @@ async def build_generated(
     watched: set[str] = set()
     for draft in steps:
         _add_video(draft, watched)
-    if on_videos and watched:
+    # Asked before the playlists go in: a search cut short still owes those steps a video of their own.
+    waiting = bool(found and found.stopped) and not all(_has_video(s.resources) for s in steps)
+    filled = [_show_playlist(draft, found.playlist) for draft in steps] if found else []
+    if on_videos and (watched or any(filled)):
         async with lock:
             await on_videos(steps)
 
@@ -482,7 +505,7 @@ async def build_generated(
     books = [b for b in books if _fits(b.get("title", ""), languages)]
     return PathwayDraft(
         kind="generated", title=plan["title"], course_id=None, steps=steps, books=books,
-        videos_waiting=bool(found and found.stopped) and not all(_has_video(s.resources) for s in steps),
+        videos_waiting=waiting,
         budget_note=budget_note(sum(s.hours for s in steps), request.get("weeks"), request.get("hours_per_week")),
         **formal_route_fields(skill, committed_routes()),
     )
@@ -499,14 +522,14 @@ async def add_missing_videos(db: AsyncSession, client: httpx.AsyncClient, pid: s
     skill, languages = pathway.skill, _named_languages(pathway.request)
     drafts = {s.id: StepDraft(s.title, s.goal, s.hours, list(s.key_points), resources=list(s.resources))
               for s in pathway.steps}
-    missing = [d for d in drafts.values() if not _has_video(d.resources)]
+    missing = [d for d in drafts.values() if _needs_video(d.resources)]
     await db.commit()  # hand the connection back for the lookups
 
-    stopped = None
+    stopped, playlist = None, None
     if missing:
         found = await step_videos(skill, _search_language(skill, languages), list(drafts.values()), client, db,
                                   yt_key, allowed=lambda title: _fits(title, languages))
-        stopped = found.stopped
+        stopped, playlist = found.stopped, found.playlist
         for draft, candidates in zip(drafts.values(), found.candidates):
             draft.videos = video_resources(candidates)
         await _choose_videos(missing, languages, skill)
@@ -515,10 +538,18 @@ async def add_missing_videos(db: AsyncSession, client: httpx.AsyncClient, pid: s
     used = {r["url"] for s in pathway.steps for r in s.resources if r["kind"] == "video"}
     added = 0
     for step in pathway.steps:
-        if step.id in drafts and not _has_video(step.resources) and drafts[step.id].videos:
-            draft = drafts[step.id]
-            draft.resources = list(step.resources)
-            _add_video(draft, used)
+        if step.id not in drafts or not _needs_video(step.resources):
+            continue
+        draft = drafts[step.id]
+        draft.resources = list(step.resources)
+        if _has_video(draft.resources):  # the whole playlist: only a video of the step's own replaces it
+            draft.videos = [v for v in draft.videos if "/playlist?" not in v["url"]]
+            if not draft.videos:
+                continue
+            draft.resources = [r for r in draft.resources if r.get("note") != WHOLE_PLAYLIST]
+        _add_video(draft, used)
+        _show_playlist(draft, playlist)
+        if draft.resources != step.resources:
             step.resources = draft.resources
             added += 1
     if stopped is None:

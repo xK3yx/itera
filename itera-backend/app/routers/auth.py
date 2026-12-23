@@ -1,3 +1,5 @@
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, update
@@ -31,6 +33,8 @@ def verify_password(plain: str, hashed: str) -> bool:
     return pwd_context.verify(plain, hashed)
 
 
+# bcrypt takes seconds on a small server: every request runs it in a worker thread (asyncio.to_thread),
+# so the others carry on meanwhile.
 def create_access_token(user: User) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_expire_minutes)
     payload = {"sub": str(user.id), "ver": user.token_version, "exp": expire}
@@ -50,7 +54,7 @@ async def _current_password(db: AsyncSession, request: Request, user: User, pass
     """Refuse a wrong one, counted with the failed sign-ins so it can't be guessed here either."""
     address = client_address(request)
     await sign_in_limit.check(db, user.email, address)
-    if not verify_password(password, user.hashed_password):
+    if not await asyncio.to_thread(verify_password, password, user.hashed_password):
         # Not 401: this sign-in is fine.
         raise HTTPException(status_code=403, detail="That isn't your current password.")
     await sign_in_limit.succeeded(db, user.email, address)
@@ -78,6 +82,9 @@ async def register(user_data: UserRegister, request: Request, response: Response
 
 
 async def _new_account(db: AsyncSession, user_data: UserRegister, response: Response) -> TokenWithCode:
+    # Before the checks: another sign-up can finish while this hashes, and they must see it.
+    hashed = await asyncio.to_thread(hash_password, user_data.password)
+
     # Check if email already exists
     result = await db.execute(select(User).where(User.email == user_data.email))
     if result.scalar_one_or_none():
@@ -99,7 +106,7 @@ async def _new_account(db: AsyncSession, user_data: UserRegister, response: Resp
     new_user = User(
         email=user_data.email,
         username=user_data.username,
-        hashed_password=hash_password(user_data.password),
+        hashed_password=hashed,
         recovery_code_hash=code_hash(code),
     )
     db.add(new_user)
@@ -118,7 +125,8 @@ async def login(user_data: UserLogin, request: Request, db: AsyncSession = Depen
     result = await db.execute(select(User).where(User.email == user_data.email))
     user = result.scalar_one_or_none()
 
-    matches = verify_password(user_data.password, user.hashed_password if user else NO_ACCOUNT_HASH)
+    matches = await asyncio.to_thread(
+        verify_password, user_data.password, user.hashed_password if user else NO_ACCOUNT_HASH)
     if not user or not matches:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -140,10 +148,11 @@ async def reset_password(data: PasswordReset, request: Request, response: Respon
     if not same_code(data.code, stored):
         raise refused
     code = make_code()
+    hashed = await asyncio.to_thread(hash_password, data.password)
     # Only while the old code is still the stored one, so two requests can't both use it.
     changed = await db.execute(
         update(User).where(User.id == user.id, User.recovery_code_hash == stored).values(
-            hashed_password=hash_password(data.password), recovery_code_hash=code_hash(code),
+            hashed_password=hashed, recovery_code_hash=code_hash(code),
             token_version=User.token_version + 1))
     if not changed.rowcount:
         raise refused
@@ -157,8 +166,9 @@ async def reset_password(data: PasswordReset, request: Request, response: Respon
 async def change_password(data: PasswordChange, request: Request, user: User = Depends(get_current_user),
                           db: AsyncSession = Depends(get_db)):
     await _current_password(db, request, user, data.current_password)
+    hashed = await asyncio.to_thread(hash_password, data.password)
     await db.execute(update(User).where(User.id == user.id).values(
-        hashed_password=hash_password(data.password), token_version=User.token_version + 1))
+        hashed_password=hashed, token_version=User.token_version + 1))
     await db.commit()
     await db.refresh(user)
     return _signed_in(user)  # a new one for here: every earlier one has ended

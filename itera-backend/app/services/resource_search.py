@@ -18,12 +18,14 @@ import re
 
 import httpx
 
+from app.spelling import same_spelling
+
 logger = logging.getLogger(__name__)
 
 YT_API = "https://www.googleapis.com/youtube/v3"
 
 # Bump when the selection rules change, so cached results from older rules are not reused.
-RULES_VERSION = "v4"
+RULES_VERSION = "v5"
 
 # Lower-cased channel titles of educators known for clear, English, full-length courses.
 TRUSTED_CHANNELS = {
@@ -118,7 +120,7 @@ def is_english_metadata(*language_codes: str | None) -> bool:
 def keyword_list(text: str, singular: bool = True) -> list[str]:
     """Meaningful words in order, without duplicates. Singular forms by default, for matching."""
     out: list[str] = []
-    for w in re.findall(r"[a-z0-9+#.]+", (text or "").lower()):
+    for w in re.findall(r"[a-z0-9+#.]+", same_spelling(text or "")):
         w = w.strip(".")
         if singular:
             w = _singular(w)

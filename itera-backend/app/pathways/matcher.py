@@ -6,6 +6,7 @@ from typing import Awaitable, Callable, Literal
 from rapidfuzz import fuzz
 
 from app.models.catalogue import Course
+from app.spelling import same_spelling
 
 
 FUZZY_THRESHOLD = 90
@@ -108,6 +109,7 @@ def close_match(skill: str, name: str) -> bool:
     token_set_ratio alone scores 100 whenever one phrase is contained in the other, so most
     words of each must also appear in the other.
     """
+    skill, name = same_spelling(skill), same_spelling(name)
     if not skill or not name or fuzz.token_set_ratio(skill, name) < FUZZY_THRESHOLD:
         return False
     a, b = content_words(skill), content_words(name)
@@ -115,6 +117,8 @@ def close_match(skill: str, name: str) -> bool:
 
 
 def _mentions(background: list[str], term: str) -> bool:
+    background = [same_spelling(word) for word in background]
+    term = same_spelling(term)
     words = term.split()
     for start in range(len(background) - len(words) + 1):
         window = " ".join(background[start:start + len(words)])
@@ -141,7 +145,8 @@ def _fits(course: Course, background: str | None, by_id: dict[str, Course]) -> b
 
 def _score(skill: str, course: Course) -> float:
     names = [course.title, *(course.tags or []), *(course.aliases or [])]
-    return max(fuzz.token_set_ratio(skill, normalise_skill(name)) for name in names)
+    skill = same_spelling(skill)
+    return max(fuzz.token_set_ratio(skill, same_spelling(normalise_skill(name))) for name in names)
 
 
 async def match_course(
@@ -154,16 +159,16 @@ async def match_course(
     by_id = {c.id: c for c in courses}
 
     def names(values):
-        return [normalise_skill(v) for v in values or []]
+        return [same_spelling(normalise_skill(v)) for v in values or []]
 
     def fitting(candidates):
         return [c for c in candidates if _fits(c, background, by_id)] or candidates
 
     # "Learning Chinese" asks for Chinese. Only as an exact name: "learning disabilities" is its own subject.
-    asked = {skill, skill.removeprefix("learning ")}
+    asked = {same_spelling(skill), same_spelling(skill.removeprefix("learning "))}
     stages = (
         ("exact", lambda c: bool(asked & set(names(c.tags)))),
-        ("alias", lambda c: skill in names(c.aliases)),
+        ("alias", lambda c: same_spelling(skill) in names(c.aliases)),
         ("fuzzy", lambda c: any(close_match(skill, n) for n in names([c.title, *(c.tags or []), *(c.aliases or [])]))),
     )
     for method, matches in stages:

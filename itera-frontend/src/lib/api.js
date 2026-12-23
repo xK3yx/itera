@@ -7,6 +7,7 @@ const UNREACHABLE = "Can't reach Itera. Check that it's running, then try again.
 const UNREACHABLE_HOSTED = "Can't reach Itera. Try again in a minute."
 const unreachableMessage = () => (apiBase() ? UNREACHABLE_HOSTED : UNREACHABLE)
 const SIGN_IN_PATHS = ['/api/v1/auth/login', '/api/v1/auth/register', '/api/v1/auth/reset']
+const GIVE_UP_AFTER_MS = 30_000
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -22,10 +23,30 @@ function detailMessage(detail) {
   return null
 }
 
-// The response of a request that worked; anything else is thrown as an ApiError.
-export async function request(path, { method = 'GET', body, signal } = {}) {
+// What `read` makes of the response of a request that worked; anything else is thrown as an ApiError.
+// Unless it is a stream, the request is given up after 30 seconds, reading the answer included.
+export async function request(path, { method = 'GET', body, signal, stream = false } = {}, read = (response) => response) {
   const base = apiBase()
-  if (base) await whenAwake(signal)
+  if (base) await whenAwake(signal) // waking a sleeping server doesn't count towards the 30 seconds
+  const limit = new AbortController()
+  const giveUp = () => limit.abort()
+  if (signal?.aborted) giveUp()
+  signal?.addEventListener('abort', giveUp, { once: true })
+  const timer = stream ? undefined : setTimeout(giveUp, GIVE_UP_AFTER_MS)
+  try {
+    return await read(await send(base + path, path, { method, body, signal: limit.signal }))
+  } catch (error) {
+    // Given up here, not by whoever asked.
+    if (limit.signal.aborted && !signal?.aborted) throw new ApiError(0, unreachableMessage())
+    throw error
+  } finally {
+    clearTimeout(timer)
+    // A stream is read after this returns, so it must still hear the page give it up.
+    if (!stream) signal?.removeEventListener('abort', giveUp)
+  }
+}
+
+async function send(url, path, { method, body, signal }) {
   const { token } = useAuthStore.getState()
   const headers = {}
   if (token) headers.Authorization = `Bearer ${token}`
@@ -33,7 +54,7 @@ export async function request(path, { method = 'GET', body, signal } = {}) {
 
   let response
   try {
-    response = await fetch(base + path, {
+    response = await fetch(url, {
       method,
       headers,
       signal,
@@ -59,7 +80,6 @@ export async function request(path, { method = 'GET', body, signal } = {}) {
   throw new ApiError(status, detail || (unreachable ? unreachableMessage() : 'Something went wrong. Try again.'))
 }
 
-export async function api(path, options) {
-  const response = await request(path, options)
-  return response.status === 204 ? null : response.json()
+export function api(path, options) {
+  return request(path, options, (response) => (response.status === 204 ? null : response.json()))
 }

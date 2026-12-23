@@ -226,5 +226,98 @@ async def test_the_job_keeps_a_strong_video_the_model_turned_down(db_session, mo
                       [("f", "6-7 Formulas and functions"), ("c", "Charts")])}
     await _waiting(db_session, "p1", steps=[_step(1, "Formulas and functions", []), _step(2, "Pie charts", [])])
     async with client(YouTube(course)) as http:
-        assert await jobs.fill_videos(db_session, http) == 1
-    assert await _resources(db_session, "p1") == [[watch("f")], []]
+        assert await jobs.fill_videos(db_session, http) == 2
+    assert await _resources(db_session, "p1") == [[watch("f")], [listing()]]  # nothing else to show on the second
+
+
+# ---------- A step with nothing shows the whole playlist ----------
+
+WHOLE = "the whole playlist"
+
+
+def _whole(resources):
+    return [r for r in resources if r.get("note") == WHOLE]
+
+
+async def _build_with(db, monkeypatch, youtube, *, reading_for=(), request=None):
+    """A build where the model turns down every video; `reading_for` names the steps with a reading."""
+    async def readings(titles, step_title, client, db, lock=None):
+        return [{**READING, "url": f"https://r.example/{step_title}"}] if step_title in reading_for else []
+
+    async def alive(urls, client, db, lock=None):
+        return {url: True for url in urls}
+
+    async def reply(messages, **kwargs):
+        if kwargs["call_type"] == "pathway_outline":
+            return with_topics(PLAN)
+        return {"videos": {str(n): 0 for n in range(1, 7)}}
+
+    async def no_books(*args):
+        return []
+
+    saved = []
+
+    async def on_step(position, step):
+        pass
+
+    async def on_videos(steps):
+        saved.append([list(s.resources) for s in steps])
+
+    monkeypatch.setattr(generated, "readings", readings)
+    monkeypatch.setattr(generated, "verify_many", alive)
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", reply)
+    monkeypatch.setattr(generated, "llm_propose_books", no_books)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(youtube.handle)) as http:
+        draft = await generated.build_generated(
+            SKILL, request or {"text": SKILL}, [], {}, http, db, "key", on_step, platforms=[], on_videos=on_videos)
+    return draft, saved
+
+
+async def test_every_step_with_nothing_shows_the_playlist(db_session, monkeypatch):
+    draft, saved = await _build_with(db_session, monkeypatch, YouTube(COURSE), reading_for={"Stilts"})
+    by_title = {s.title: s.resources for s in draft.steps}
+    assert by_title.pop("Stilts") == [{**READING, "url": "https://r.example/Stilts"}]
+    assert by_title["Juggling"] == [{"kind": "video", "title": COURSE["PL1"][0], "url": listing(),
+                                     "source": "ch-PL1", "note": WHOLE}]
+    assert [r["url"] for r in by_title["Plates"]] == [listing()]
+    assert saved and saved[0][2] == by_title["Juggling"]
+
+
+async def test_no_playlist_that_passes_the_checks_leaves_the_step_empty(db_session, monkeypatch):
+    java = {"PL1": ("Data Structures and Algorithms in Java", [("v", "Cooking")])}
+    draft, _ = await _build_with(db_session, monkeypatch, YouTube(java),
+                                 request={"text": SKILL, "background": "I know Python"})
+    assert all(not s.resources for s in draft.steps)
+
+
+async def test_a_build_cut_short_still_waits_with_the_playlist_shown(db_session, monkeypatch):
+    course = {"PL1": ("Data Structures and Algorithms full course", [("v", "Cooking")])}
+    draft, _ = await _build_with(db_session, monkeypatch, YouTube(course, fail={("search", 2): QUOTA}))
+    assert all(_whole(s.resources) for s in draft.steps)
+    assert draft.videos_waiting
+
+
+async def test_the_job_shows_the_playlist_on_a_step_with_nothing(db_session, monkeypatch):
+    async def none_fits(messages, **kwargs):
+        return {"videos": {"1": 0, "2": 0, "3": 0}}
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", none_fits)
+    await _waiting(db_session, "p1", steps=[
+        _step(1, "Juggling", []), _step(2, "Stilts", [READING]), _step(3, "Plates", [PRACTICE])])
+    youtube = YouTube({"PL1": ("Data Structures and Algorithms full course", [("v", "Cooking")])})
+    async with client(youtube) as http:
+        await jobs.fill_videos(db_session, http)
+    first, second, third = await _resources(db_session, "p1")
+    assert first == [listing()] and third == [listing(), PRACTICE["url"]]
+    assert second == [READING["url"]]
+    assert not await _is_waiting(db_session, "p1")
+
+
+@pytest.mark.parametrize("video, shown", [("Hash Tables explained", watch("v")), ("Cooking", listing())])
+async def test_the_job_swaps_the_playlist_only_for_a_video_of_the_step(db_session, video, shown):
+    whole = {"kind": "video", "title": "All of it", "url": listing(), "source": "c", "note": WHOLE}
+    await _waiting(db_session, "p1", steps=[_step(1, "Hash Tables", [whole])])
+    youtube = YouTube({"PL1": ("Data Structures and Algorithms full course", [("v", video)])})
+    async with client(youtube) as http:
+        await jobs.fill_videos(db_session, http)
+    assert await _resources(db_session, "p1") == [[shown]]

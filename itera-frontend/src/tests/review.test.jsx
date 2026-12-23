@@ -1,10 +1,14 @@
 import { screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import useAuthStore from '../store/authStore'
 import { fakeApi, json } from './fakeApi'
 import { renderApp } from './render'
 
 const NEXT = '2026-12-25T10:00:00+00:00'
+
+// The day is fixed, so the date below always reads "25 December". Timers stay real.
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00+00:00') }))
+afterEach(() => vi.useRealTimers())
 const card = (n, fields) => ({
   pathway_id: 'abc', pathway_title: 'CS50P', step_id: `s${n}`, step_title: `Topic ${n}`,
   key_points: [`Point ${n}`], problem_sets: [], box: 1, due_at: NEXT, ...fields,

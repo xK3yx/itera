@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from app.catalogue.schema import HttpsUrl, describe, read_yaml_list
 from app.catalogue.sync import DATA_DIR
 from app.pathways.matcher import close_match, normalise_skill
+from app.spelling import same_spelling
 
 FORMAL_ROUTES_PATH = DATA_DIR / "formal_routes.yaml"
 
@@ -71,10 +72,10 @@ _AMBITION = re.compile(r"^(?:to )?(?:become|be|train(?: to be)?(?: as)?|work(?: 
 
 def match_formal_route(skill: str, routes) -> FormalRoute | None:
     """Exact tag, then alias, then fuzzy. No LLM."""
-    skill = _AMBITION.sub("", normalise_skill(skill))
+    skill = same_spelling(_AMBITION.sub("", normalise_skill(skill)))
     stages = (
-        lambda r: skill in [normalise_skill(t) for t in r.tags],
-        lambda r: skill in [normalise_skill(a) for a in r.aliases],
+        lambda r: skill in [same_spelling(normalise_skill(t)) for t in r.tags],
+        lambda r: skill in [same_spelling(normalise_skill(a)) for a in r.aliases],
         lambda r: any(close_match(skill, normalise_skill(n)) for n in [*r.tags, *r.aliases]),
     )
     for matches in stages:

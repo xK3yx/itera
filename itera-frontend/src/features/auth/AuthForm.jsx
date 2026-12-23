@@ -10,6 +10,8 @@ import { claimLocal } from './claim'
 import { isRecall, safeNext } from './next'
 import RecoveryCode from './RecoveryCode'
 
+const STILL_WORKING_AFTER_MS = 5_000
+
 // The sign-in pages are one form with different fields. An action that answers with a recovery code
 // has it shown, and saved, before going on.
 export default function AuthForm({ title, intro, fields, action, submit, busyLabel, other, help, forRecall, note, replaced }) {
@@ -22,6 +24,7 @@ export default function AuthForm({ title, intro, fields, action, submit, busyLab
   const [values, setValues] = useState({})
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
+  const [slow, setSlow] = useState(false)
   const id = useId()
 
   const goOn = async (claimed) => {
@@ -34,6 +37,8 @@ export default function AuthForm({ title, intro, fields, action, submit, busyLab
     event.preventDefault()
     setError(null)
     setBusy(true)
+    setSlow(false)
+    const waited = setTimeout(() => setSlow(true), STILL_WORKING_AFTER_MS)
     let code
     try {
       code = await action(values)
@@ -41,6 +46,8 @@ export default function AuthForm({ title, intro, fields, action, submit, busyLab
       setError(failure.message)
       setBusy(false)
       return
+    } finally {
+      clearTimeout(waited)
     }
     const claimed = claimLocal() // at once, so leaving from the code screen loses nothing
     if (!code) return goOn(claimed)
@@ -95,7 +102,7 @@ export default function AuthForm({ title, intro, fields, action, submit, busyLab
             />
           ))}
           <Button type="submit" disabled={busy}>
-            {busy ? busyLabel : submit}
+            {busy ? (slow ? 'Still working…' : busyLabel) : submit}
           </Button>
         </form>
       </Panel>
