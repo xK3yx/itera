@@ -1,6 +1,4 @@
-"""Resource selection: English only, on topic, ranked, with honest fallbacks. No API key needed."""
-import json
-
+"""Resource selection: English only, on topic, ranked. No API key needed."""
 import httpx
 import pytest
 
@@ -48,16 +46,6 @@ def test_topic_language_comes_from_topic_then_context():
     assert rs.topic_language("Version control with Git", "", "Team workflow") is None
 
 
-def test_short_query_is_short_and_names_the_language():
-    assert rs.short_query("Understanding Variables and Data Types", "python") == "variables data types python"
-    assert rs.short_query("Advanced Data Structures and Algorithms in Python", "python") == \
-        "advanced data structures algorithms python"
-    assert rs.short_query("Git Branching Strategies", None) == "git branching strategies"
-    assert len(rs.short_query("a b c d e f g h i j k l m n o p", None).split()) <= 5
-
-
-
-
 def test_rejects_a_course_in_a_different_language():
     q = "intro to variables and data types python"
     assert not rs.is_on_topic("C Programming Full Course for Beginners", "", q, "python")
@@ -73,14 +61,8 @@ def test_language_alone_is_not_enough_unless_it_is_a_full_course():
     assert rs.is_on_topic("Pip and Requirements Files Explained", "", q, "python")
 
 
-def test_one_generic_shared_word_is_not_a_strong_match():
-    q = "django mvc architecture python"
-    assert not rs.is_strong_match("Flutter Full Stack Tutorial - Spotify Clone w/ MVVM Architecture", q, "python")
-    assert rs.is_strong_match("Python Django Web Framework - Full Course for Beginners", q, "python")
-
-
 def test_plurals_match_singulars():
-    assert rs.is_strong_match("Token Based Authentication Tutorial", "web authentication cookies tokens", None)
+    assert rs.keywords("Cookies and tokens") == rs.keywords("Cookie and token") == {"cookie", "token"}
 
 
 def test_rejects_off_topic_results():
@@ -157,100 +139,6 @@ def test_iso_durations():
     assert rs._iso_minutes("PT45S") == 0.75
     assert rs._iso_minutes("P1DT2H") == 1560
     assert rs._iso_minutes("") == 0
-
-
-# ---------- End to end against a fake YouTube API ----------
-
-def _fake_youtube(playlists, fcc_videos, details, first_videos=None):
-    first_videos = first_videos or {}
-    def handler(request: httpx.Request) -> httpx.Response:
-        p = request.url.params
-        assert p.get("key") == "test-key"
-        path = request.url.path
-        if path.endswith("/search"):
-            assert p["relevanceLanguage"] == "en"
-            if p.get("channelId") == rs.FREECODECAMP_CHANNEL_ID:
-                items = fcc_videos
-            elif p["type"] == "playlist":
-                items = playlists
-            else:
-                items = []
-            return httpx.Response(200, json={"items": items})
-        if path.endswith("/playlistItems"):
-            first = first_videos.get(p["playlistId"])
-            return httpx.Response(200, json={"items": [{"contentDetails": {"videoId": first}}] if first else []})
-        if path.endswith("/channels"):
-            return httpx.Response(200, json={"items": [
-                {"id": cid, "statistics": {"subscriberCount": "1000"}} for cid in p["id"].split(",")]})
-        ids = p["id"].split(",")
-        return httpx.Response(200, json={"items": [details[i] for i in ids if i in details]})
-    return httpx.AsyncClient(transport=httpx.MockTransport(handler))
-
-
-def _pl(pid, title, channel):
-    return {"id": {"playlistId": pid},
-            "snippet": {"title": title, "description": "", "channelTitle": channel, "channelId": "ch-" + channel}}
-
-
-def _vd(vid, title, channel="freeCodeCamp.org"):
-    return {"id": {"videoId": vid}, "snippet": {"title": title, "description": "", "channelTitle": channel}}
-
-
-@pytest.mark.asyncio
-async def test_find_resources_end_to_end():
-    playlists = [
-        _pl("bangla", "সি প্রোগ্রামিং Bangla Full Course", "Bangla Coder"),
-        _pl("hindi", "Python Full Course in Hindi", "Desi Coder"),
-        _pl("good", "Python Programming Full Course", "Corey Schafer"),
-        _pl("ok", "Python Variables and Data Types", "Small Channel"),
-        _pl("hindiaudio", "Python Language Full Course", "Hindi Audio Channel"),
-    ]
-    fcc = [_vd("short", "Python variables in 5 minutes"), _vd("course", "Python for Beginners – Full Course")]
-    details = {
-        "good": {"id": "good", "snippet": {}, "contentDetails": {"itemCount": 40}},
-        "ok": {"id": "ok", "snippet": {"defaultLanguage": "en"}, "contentDetails": {"itemCount": 3}},
-        "hindiaudio": {"id": "hindiaudio", "snippet": {}, "contentDetails": {"itemCount": 60}},
-        "hv1": {"id": "hv1", "snippet": {"defaultAudioLanguage": "hi"}},
-        "short": {"id": "short", "snippet": {}, "contentDetails": {"duration": "PT5M"}, "statistics": {"viewCount": "9"}},
-        "course": {"id": "course", "snippet": {"defaultAudioLanguage": "en"},
-                   "contentDetails": {"duration": "PT4H26M"}, "statistics": {"viewCount": "4000000"}},
-    }
-    async with _fake_youtube(playlists, fcc, details, first_videos={"hindiaudio": "hv1"}) as client:
-        out, complete = await rs.find_resources(client, "test-key", "variables data types python", "python")
-
-    assert complete
-    youtube = [r for r in out if r["platform"] == "YouTube"]
-    assert [r["url"] for r in youtube] == [
-        "https://www.youtube.com/playlist?list=good",
-        "https://www.youtube.com/playlist?list=ok",
-    ]
-    fcc_link = next(r for r in out if r["platform"] == "freeCodeCamp")
-    assert fcc_link["url"] == "https://www.youtube.com/watch?v=course"
-    assert fcc_link["title"] == "Python for Beginners – Full Course"
-    assert "freecodecamp.org/news/search" not in json.dumps(out)
-
-
-@pytest.mark.asyncio
-async def test_fallbacks_are_honest_and_never_empty_pages():
-    out, complete = await rs.find_resources(None, "", "docker networking", None)  # no API key
-    assert not complete
-    by_platform = {r["platform"]: r for r in out}
-    assert by_platform["YouTube"]["format"] == "search"
-    assert "in+English" in by_platform["YouTube"]["url"]
-    assert by_platform["freeCodeCamp"]["url"] == rs.FREECODECAMP_BROWSE_URL
-    assert by_platform["Coursera"]["title"].startswith("Search Coursera")
-    assert "lang=en" in by_platform["Udemy"]["url"]
-
-
-@pytest.mark.asyncio
-async def test_api_errors_fall_back_instead_of_failing():
-    def handler(request):
-        return httpx.Response(403, json={"error": "quotaExceeded"})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        out, complete = await rs.find_resources(client, "test-key", "docker networking", None)
-    assert not complete  # so the caller does not cache these fallbacks
-    assert {r["platform"] for r in out} == {"YouTube", "freeCodeCamp", "Coursera", "Udemy"}
-    assert all(r["format"] in ("search", "browse") for r in out)
 
 
 def test_a_shared_phrase_beats_a_shared_generic_word():

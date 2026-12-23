@@ -29,13 +29,14 @@ router = APIRouter(prefix="/api/guide", tags=["Guide"])
 
 session_factory = AsyncSessionLocal  # the request's session is closed before the reply streams
 
+ANSWER_TOKENS = 450  # a ceiling, well above 200 words with their links: the prompt keeps it short
 NO_MODEL = "The guide needs a Groq key or a local Ollama."
 FAILED = "The guide couldn't answer this time. Your question is saved; try again."
 RECENT_CHECKS = 20
 HISTORY = 10  # earlier messages sent along with the question
 
 SYSTEM = """You are Itera's study guide, helping one learner with one pathway. Answer their question briefly \
-and concretely, in at most 150 words, using what you are told about them below.
+and concretely, in at most 120 words, using what you are told about them below.
 Write short paragraphs, lists and fenced code blocks, never tables. Write maths in plain text, such as O(n^2), \
 never LaTeX.
 
@@ -87,7 +88,8 @@ async def _answer(chat_id: uuid.UUID, order: int, messages: list[dict], ticket: 
     async with session_factory() as db:
         raw, held = [], suggest.StreamFilter()
         try:
-            async for chunk in llm_tracker.tracked_llm_stream(messages, call_type="guide", db=db):
+            async for chunk in llm_tracker.tracked_llm_stream(messages, call_type="guide", db=db,
+                                                             max_tokens=ANSWER_TOKENS):
                 raw.append(chunk)
                 if shown := held.feed(chunk):
                     yield _event("token", text=shown)

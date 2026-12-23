@@ -1,8 +1,16 @@
 // The running docker compose stack, as the browser scripts see it. Nothing here starts or stops it.
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import { refusal } from './guard.js'
 
-export const BASE = process.env.ITERA_URL || 'http://localhost:8080'
+const why = refusal(process.env, (port) =>
+  execFileSync('docker', ['ps', '--filter', `publish=${port}`, '--format', '{{.Label "com.docker.compose.project"}}'], {
+    encoding: 'utf8',
+  }).split(/\s+/),
+)
+if (why) throw new Error(why)
+
+export const BASE = process.env.ITERA_URL.replace(/\/$/, '')
 export const PROJECT = process.env.ITERA_PROJECT || 'itera-p4'
 const ROOT = fileURLToPath(new URL('../..', import.meta.url))
 

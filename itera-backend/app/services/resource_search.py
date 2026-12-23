@@ -1,14 +1,12 @@
 """
-Find real, English, on-topic learning resources for a roadmap topic.
+Search YouTube and keep what is real, in English and on topic.
 
-Every link comes from an API result or is an honestly labelled search/browse
-page. Nothing is guessed. YouTube results are filtered (English only, on topic,
+Every link comes from an API result. Nothing is guessed. Results are filtered (English only, on topic,
 no clashing programming language) and then ranked, preferring well-known
 educational channels and real courses over short clips.
 
-Quota: each YouTube search costs 100 units no matter how many results it
-returns, so we ask for 10 and filter ourselves. The detail lookups
-(playlists.list / videos.list) cost 1 unit for the whole batch.
+Quota: YouTube allows about 100 searches a day. The other lookups cost 1 unit
+a call from a separate allowance of 10,000.
 """
 from __future__ import annotations
 
@@ -17,15 +15,12 @@ import html
 import logging
 import math
 import re
-from urllib.parse import quote_plus
 
 import httpx
 
 logger = logging.getLogger(__name__)
 
 YT_API = "https://www.googleapis.com/youtube/v3"
-FREECODECAMP_CHANNEL_ID = "UC8butISFwT-Wl7EV0hUK0BQ"
-FREECODECAMP_BROWSE_URL = "https://www.freecodecamp.org/learn"
 
 # Bump when the selection rules change, so cached results from older rules are not reused.
 RULES_VERSION = "v4"
@@ -149,14 +144,6 @@ def phrases(text: str) -> set[str]:
     return {f"{a} {b}" for a, b in zip(words, words[1:])}
 
 
-def short_query(title: str, language: str | None, max_words: int = 5) -> str:
-    """A short search built from the topic title. Long, very specific queries return nothing on YouTube."""
-    words = [w for w in keyword_list(title, singular=False) if w != language][:max_words]
-    if language:
-        words.append(language)
-    return " ".join(words) or (title or "").strip()
-
-
 COURSE_SIGNAL = re.compile(r"full course|complete course|for beginners|crash course|bootcamp|"
                            r"tutorial for beginners|masterclass|from scratch|zero to", re.IGNORECASE)
 
@@ -192,17 +179,6 @@ def is_on_topic(title: str, description: str, query: str, language: str | None) 
     if _topic_hits(title, query, language) or phrases(query) & phrases(title):
         return True
     return bool(language and language in languages_in(title) and COURSE_SIGNAL.search(title))
-
-
-def is_strong_match(title: str, query: str, language: str | None) -> bool:
-    """Stricter, for the single freeCodeCamp pick: a shared phrase, two topic words, or the
-    topic's language plus a topic word. One shared generic word such as 'architecture' is not enough."""
-    if _teaches_other_language(title, language):
-        return False
-    hits = _topic_hits(title, query, language)
-    if phrases(query) & phrases(title) or len(hits) >= 2:
-        return True
-    return bool(hits and language and language in languages_in(title))
 
 
 def is_trusted(channel_title: str) -> bool:
@@ -271,6 +247,20 @@ def select(candidates: list[dict], query: str, language: str | None, limit: int,
 
 # ---------- YouTube API ----------
 
+class QuotaError(RuntimeError):
+    """A day's allowance is used up. It comes back at midnight Pacific time."""
+
+
+def read(response: httpx.Response, what: str) -> dict:
+    """The reply's body, or the error it stands for. The message never holds the address, which has the key."""
+    if response.status_code == 200:
+        return response.json()
+    message = f"YouTube {what} returned {response.status_code}"
+    if response.status_code in (403, 429) and ("quotaExceeded" in response.text or "per day" in response.text):
+        raise QuotaError(message)
+    raise RuntimeError(message)
+
+
 async def _yt_search(client: httpx.AsyncClient, key: str, q: str, kind: str, **extra) -> list[dict]:
     params = {
         "part": "snippet", "q": q, "type": kind, "maxResults": 10,
@@ -282,10 +272,8 @@ async def _yt_search(client: httpx.AsyncClient, key: str, q: str, kind: str, **e
         if resp.status_code != 429 or wait is None or "per day" in resp.text:
             break
         await asyncio.sleep(wait)
-    if resp.status_code != 200:
-        raise RuntimeError(f"YouTube search returned {resp.status_code}")
     out = []
-    for item in resp.json().get("items", []):
+    for item in read(resp, "search").get("items", []):
         sn = item.get("snippet", {})
         item_id = item.get("id", {})
         out.append({
@@ -327,28 +315,6 @@ async def _yt_details(client: httpx.AsyncClient, key: str, candidates: list[dict
             c["views"] = int(it.get("statistics", {}).get("viewCount", 0) or 0)
 
 
-async def _playlist_audio_language(client: httpx.AsyncClient, key: str, candidates: list[dict]) -> None:
-    """Playlists carry no audio language, so read it from each playlist's first video (about 1 unit each)."""
-    async def first_video(c):
-        resp = await client.get(f"{YT_API}/playlistItems", params={
-            "part": "contentDetails", "playlistId": c["id"], "maxResults": 1, "key": key})
-        if resp.status_code != 200:
-            return None
-        items = resp.json().get("items", [])
-        return items[0]["contentDetails"].get("videoId") if items else None
-
-    firsts = await asyncio.gather(*[first_video(c) for c in candidates])
-    ids = {vid: c for vid, c in zip(firsts, candidates) if vid}
-    if not ids:
-        return
-    resp = await client.get(f"{YT_API}/videos", params={"part": "snippet", "id": ",".join(ids), "key": key})
-    if resp.status_code != 200:
-        return
-    for it in resp.json().get("items", []):
-        sn = it.get("snippet", {})
-        ids[it["id"]]["languages"] += [sn.get("defaultAudioLanguage"), sn.get("defaultLanguage")]
-
-
 async def _channel_subscribers(client: httpx.AsyncClient, key: str, candidates: list[dict]) -> None:
     """Channel size as a quality signal, in one batched call (1 unit)."""
     channel_ids = list({c["channel_id"] for c in candidates if c.get("channel_id")})
@@ -364,119 +330,6 @@ async def _channel_subscribers(client: httpx.AsyncClient, key: str, candidates: 
         c["subscribers"] = subs.get(c.get("channel_id"), 0)
 
 
-def _youtube_resource(c: dict) -> dict:
-    if c["format"] == "playlist":
-        url = f"https://www.youtube.com/playlist?list={c['id']}"
-    else:
-        url = f"https://www.youtube.com/watch?v={c['id']}"
-    return {"title": c["title"], "platform": "YouTube", "url": url, "type": "free",
-            "format": c["format"], "channel": c["channel"]}
-
-
-async def find_youtube(client, key: str, query: str, language: str | None, limit: int = 2,
-                       learner: str = "") -> list[dict]:
-    """Up to `limit` ranked, English, on-topic YouTube courses (playlists first, then long videos)."""
-    playlists = await _yt_search(client, key, f"{query} full course", "playlist")
-    playlists = [c for c in playlists if _passes_text_checks(c, query, language)]
-    await _yt_details(client, key, playlists)
-    await _playlist_audio_language(client, key, playlists)
-    await _channel_subscribers(client, key, playlists)
-    picked = select(playlists, query, language, limit=limit, learner=learner)
-    if not picked:
-        videos = await _yt_search(client, key, f"{query} full course", "video", videoDuration="long")
-        videos = [c for c in videos if _passes_text_checks(c, query, language)]
-        await _yt_details(client, key, videos)
-        await _channel_subscribers(client, key, videos)
-        picked = select(videos, query, language, limit=limit, learner=learner)
-    return [_youtube_resource(c) for c in picked]
-
-
 def _passes_text_checks(c: dict, query: str, language: str | None) -> bool:
     """The free checks, run before spending quota on details."""
     return is_english_title(c["title"]) and is_on_topic(c["title"], c.get("description", ""), query, language)
-
-
-async def find_freecodecamp(client, key: str, query: str, language: str | None) -> dict | None:
-    """A real freeCodeCamp course from its YouTube channel, where most of its full courses live."""
-    picked = await _freecodecamp_search(client, key, query, query, language)
-    if not picked and language and query != language:
-        # Nothing on this exact topic: take freeCodeCamp's best course for the language,
-        # still ranked by how well it fits the topic.
-        picked = await _freecodecamp_search(client, key, language, query, language)
-    if not picked:
-        return None
-    v = picked[0]
-    return {"title": v["title"], "platform": "freeCodeCamp",
-            "url": f"https://www.youtube.com/watch?v={v['id']}", "type": "free", "format": "video"}
-
-
-async def _freecodecamp_search(client, key: str, q: str, topic_query: str, language: str | None) -> list[dict]:
-    widened = q != topic_query
-    videos = await _yt_search(client, key, q, "video", channelId=FREECODECAMP_CHANNEL_ID)
-    await _yt_details(client, key, videos)
-    fits = [
-        v for v in videos
-        if v.get("minutes", 0) >= 20
-        and (is_on_topic(v["title"], "", topic_query, language) if widened
-             else is_strong_match(v["title"], topic_query, language))
-    ]
-    return select(fits, topic_query, language, limit=1)
-
-
-# ---------- Public entry point ----------
-
-async def find_resources(client: httpx.AsyncClient, yt_key: str, query: str, language: str | None) -> tuple[list[dict], bool]:
-    """All resources for one topic, and whether every API lookup succeeded.
-
-    `query` should be short and name the topic's language (see short_query). When a
-    lookup fails (no key, quota used up, network), honest fallback links are returned
-    and `complete` is False, so the caller does not cache them as final.
-    """
-    resources: list[dict] = []
-    fcc = None
-    complete = bool(yt_key)
-    if yt_key:
-        try:
-            resources += await find_youtube(client, yt_key, query, language)
-        except Exception as e:
-            complete = False
-            logger.warning("[Resources] YouTube search failed for '%s': %s", query, e)
-        try:
-            fcc = await find_freecodecamp(client, yt_key, query, language)
-        except Exception as e:
-            complete = False
-            logger.warning("[Resources] freeCodeCamp search failed for '%s': %s", query, e)
-
-    if not any(r["platform"] == "YouTube" for r in resources):
-        resources.append({
-            "title": f"Search YouTube: {query} (English)",
-            "platform": "YouTube",
-            "url": "https://www.youtube.com/results?search_query="
-                   + quote_plus(f"{query} full course in English"),
-            "type": "free",
-            "format": "search",
-        })
-
-    resources.append(fcc or {
-        "title": "Browse freeCodeCamp's free courses",
-        "platform": "freeCodeCamp",
-        "url": FREECODECAMP_BROWSE_URL,
-        "type": "free",
-        "format": "browse",
-    })
-
-    resources.append({
-        "title": f"Search Coursera: {query}",
-        "platform": "Coursera",
-        "url": f"https://www.coursera.org/search?query={quote_plus(query)}&language=English",
-        "type": "paid",
-        "format": "search",
-    })
-    resources.append({
-        "title": f"Search Udemy: {query}",
-        "platform": "Udemy",
-        "url": f"https://www.udemy.com/courses/search/?q={quote_plus(query)}&lang=en",
-        "type": "paid",
-        "format": "search",
-    })
-    return resources, complete
