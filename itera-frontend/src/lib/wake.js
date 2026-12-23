@@ -1,5 +1,6 @@
 // A free host puts the API to sleep when idle. On a hosted copy (VITE_API_URL set) requests wait until
-// /health answers, and the site says so if that takes long. At home none of this runs.
+// /api/awake answers, and the site says so if that takes long. At home none of this runs. It isn't
+// /health, because ad blockers (EasyPrivacy, so Brave too) block "onrender.com/health".
 import { create } from 'zustand'
 
 const NOTICE_AFTER_MS = 3_000
@@ -25,7 +26,7 @@ async function healthy() {
   const controller = new AbortController()
   const limit = setTimeout(() => controller.abort(), PING_LIMIT_MS)
   try {
-    const response = await fetch(`${apiBase()}/health`, { cache: 'no-store', signal: controller.signal })
+    const response = await fetch(`${apiBase()}/api/awake`, { cache: 'no-store', signal: controller.signal })
     // A host may answer 200 with its own "starting" page: wait for the API itself.
     return response.ok && (await response.json()).status === 'healthy'
   } catch {
