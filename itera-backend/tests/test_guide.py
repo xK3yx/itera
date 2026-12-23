@@ -416,7 +416,7 @@ async def test_the_log_keeps_no_learner_text(monkeypatch, db_session, call_type,
         if fails:
             raise RuntimeError(f"bad request: {SECRET}")
 
-    async def call(messages, temperature, max_tokens):
+    async def call(messages, temperature, max_tokens, **_):
         if fails:
             raise RuntimeError(f"bad request: {SECRET}")
         return reply, "some-model", "groq"
@@ -443,10 +443,10 @@ async def test_server_logs_quote_no_learner_text_when_a_call_fails(monkeypatch, 
         raise RuntimeError(f"bad request: {SECRET}")
         yield
 
-    async def refuse(messages, temperature, max_tokens):
+    async def refuse(messages, temperature, max_tokens, **_):
         raise RuntimeError(f"bad request: {SECRET}")
 
-    async def garble(messages, temperature, max_tokens):
+    async def garble(messages, temperature, max_tokens, **_):
         return f"not json, {SECRET}, see you in 2030", "some-model", "groq"
 
     order = property(lambda self: ["groq", "ollama"])  # so the fallback warning is exercised too
@@ -470,7 +470,7 @@ async def test_server_logs_quote_no_learner_text_when_a_call_fails(monkeypatch, 
 
 
 async def test_other_calls_keep_their_text(monkeypatch, db_session):
-    async def call(messages, temperature, max_tokens):
+    async def call(messages, temperature, max_tokens, **_):
         return "an answer", "some-model", "groq"
 
     monkeypatch.setattr(llm_tracker, "_PROVIDER_CALLS", {"groq": call, "ollama": call})

@@ -289,3 +289,34 @@ def test_the_prompt_asks_for_wrong_statements_and_unfinished_work():
     for part in ('"wrong"', '"quote"', '"correction"', '"unfinished"', "exact words", "simplification",
                  "empty list", "established knowledge"):
         assert part in prompt, part
+
+
+@pytest.mark.parametrize("unfinished", ["1", "2.", "", "  ", 3, None])
+async def test_a_number_is_not_an_unfinished_part(monkeypatch, unfinished):
+    _graded(monkeypatch, unfinished=unfinished)
+    assert (await feedback.grade(["a", "b"], "Done.", None))["advice"] == "Well said."
+
+
+def test_every_claim_is_judged_before_the_points_are_graded():
+    shape = feedback.SYSTEM.split("Reply with JSON only:")[1]
+    assert shape.index('"claims"') < shape.index('"wrong"') < shape.index('"covered"')
+
+
+async def test_feedback_asks_the_model_to_think_longer(monkeypatch):
+    sent = {}
+
+    class Completions:
+        async def create(self, **request):
+            sent.update(request)
+            raise RuntimeError("enough")
+
+    monkeypatch.setattr(llm_tracker, "groq_client", lambda: type("C", (), {
+        "chat": type("Chat", (), {"completions": Completions()})()})())
+    monkeypatch.setattr(llm_tracker, "open_models", lambda: ["openai/gpt-oss-120b"])
+    settings = llm_tracker.get_settings()
+    monkeypatch.setattr(settings, "groq_api_key", "key")
+    monkeypatch.setitem(llm_tracker._PROVIDER_CALLS, "ollama", llm_tracker._call_groq)  # never dialled
+    for call_type, effort in (("recall_feedback", "medium"), ("video_choice", "low")):
+        with pytest.raises(RuntimeError):
+            await llm_tracker._call_providers([], 0, 100, call_type)
+        assert sent["extra_body"] == {"reasoning_effort": effort}
