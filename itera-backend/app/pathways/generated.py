@@ -26,6 +26,7 @@ from app.pathways.wikipedia import readings
 from app.services.llm_client import DailyLimitError
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
 from app.services.resource_search import LANGUAGES, keywords, languages_in, topic_language
+from app.spelling import same_spelling
 
 logger = logging.getLogger(__name__)
 
@@ -285,7 +286,7 @@ async def outline(skill: str, request: dict, courses=()) -> dict:
 
 
 def _has_words(text: str, phrase: str) -> bool:
-    return f" {phrase} " in f" {text} "
+    return f" {same_spelling(phrase)} " in f" {same_spelling(text)} "
 
 
 def _catalogue_unit(step_title: str, skill: str, courses, units_by_course):

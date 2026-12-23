@@ -16,6 +16,7 @@ from app.pathways.matcher import normalise_skill
 from app.pathways.upsert import upsert
 from app.pathways.verify import as_utc
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
+from app.spelling import same_spelling
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +39,7 @@ def _main_title(title: str) -> str:
 
 
 def _words(text: str) -> set[str]:
-    found = re.findall(r"[a-z0-9+#]+", text.lower())
+    found = re.findall(r"[a-z0-9+#]+", same_spelling(text))
     return {w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w for w in found}
 
 
@@ -54,7 +55,7 @@ def _record(doc: dict) -> dict:
 
 
 def _alike(a: str, b: str) -> float:
-    return fuzz.token_set_ratio(a, b, processor=utils.default_process)
+    return fuzz.token_set_ratio(same_spelling(a), same_spelling(b), processor=utils.default_process)
 
 
 async def _confirm(candidate: dict, client: httpx.AsyncClient) -> dict | None:

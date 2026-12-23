@@ -19,6 +19,7 @@ from app.models.resource_cache import ResourceCache
 from app.pathways.matcher import close_match, content_words, normalise_skill
 from app.pathways.upsert import upsert
 from app.pathways.verify import MAX_AGE, as_utc
+from app.spelling import same_spelling
 
 logger = logging.getLogger(__name__)
 
@@ -52,8 +53,8 @@ def _is_about(title: str, suggested: str, step_title: str) -> bool:
     if any(_same_subject(name, normalise_skill(wanted)) for wanted in (suggested, step_title)):
         return True
     # A shorter name inside the suggestion ("Tort" for "Tort law"); a "(…)" suffix counts as part of it.
-    words = Counter(normalise_skill(title).split())
-    return bool(words) and words <= Counter(normalise_skill(suggested).split())
+    words = Counter(same_spelling(normalise_skill(title)).split())
+    return bool(words) and words <= Counter(same_spelling(normalise_skill(suggested)).split())
 
 
 def _is_topic(page: dict) -> bool:
@@ -80,7 +81,7 @@ async def _search(query: str, client: httpx.AsyncClient) -> httpx.Response:
 
 async def _top_result(query: str, client: httpx.AsyncClient, db: AsyncSession, lock) -> str | None:
     """The first search hit's title if it is a topic, remembered as long as a link check. Failures are not remembered."""
-    key = f"wikipedia2:{normalise_skill(query)}"  # 2: only topic pages are kept
+    key = f"wikipedia3:{normalise_skill(query)}"  # 3: either spelling of a title counts
     async with lock:
         cached = (await db.execute(
             select(ResourceCache.resources, ResourceCache.created_at).where(ResourceCache.search_query == key)
