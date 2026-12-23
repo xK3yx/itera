@@ -218,3 +218,25 @@ async def test_the_ai_is_asked_for_main_titles_of_widely_known_books(monkeypatch
     monkeypatch.setattr(books, "tracked_llm_call_with_json_retry", fake)
     await llm_propose_books("python")
     assert "without subtitles" in prompts[0] and "widely known" in prompts[0]
+
+
+@pytest.mark.parametrize("authors, once", [
+    (["Peter Dayan", "Peter Dayan"], ["Peter Dayan"]),
+    (["James H. Schwartz", "J.H. Schwartz"], ["James H. Schwartz"]),
+    (["J. H. Schwartz", "Eric Kandel", "James H. Schwartz"], ["James H. Schwartz", "Eric Kandel"]),
+    (["L. F. Abbott", "Laurence Abbott"], ["Laurence Abbott"]),
+    (["John Smith", "Jane Smith"], ["John Smith", "Jane Smith"]),
+    (["Peter Dayan", "Peter Abbott"], ["Peter Dayan", "Peter Abbott"]),
+    (["Plato"], ["Plato"]),
+    ([], []),
+])
+def test_each_author_is_listed_once(authors, once):
+    assert books.unique_authors(authors) == once
+
+
+async def test_a_found_book_lists_each_author_once(db_session):
+    doc = {**_doc(3, "Python Crash Course", "Eric Matthes"), "author_name": ["Eric Matthes", "E. Matthes"]}
+    async with _client(lambda r: httpx.Response(200, json={"docs": [doc]})) as client:
+        found = await find_books("python", [{"title": "Python Crash Course", "author": "Eric Matthes"}],
+                                 client, db_session, None)
+    assert found[0]["authors"] == ["Eric Matthes"]

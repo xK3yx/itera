@@ -50,15 +50,16 @@ async def _no_retry_after_a_daily_limit(response) -> None:
             response.headers["x-should-retry"] = "false"
 
 
-def groq_kwargs(model: str, max_tokens: int) -> dict:
+def groq_kwargs(model: str, max_tokens: int, effort: str = "low") -> dict:
     """Extra request options for Groq.
 
     Reasoning models (gpt-oss, qwen3) spend output tokens on hidden reasoning
     before answering, so keep reasoning short and leave headroom for it.
-    Otherwise a small max_tokens budget can produce an empty answer.
+    Otherwise a small max_tokens budget can produce an empty answer. A call that has to check something
+    carefully asks for more `effort`.
     """
     if model.startswith("openai/gpt-oss"):
-        return {"max_tokens": max_tokens + 1024, "extra_body": {"reasoning_effort": "low"}}
+        return {"max_tokens": max_tokens + 1024, "extra_body": {"reasoning_effort": effort}}
     if model.startswith("qwen/qwen3"):
         return {"max_tokens": max_tokens + 1024, "extra_body": {"reasoning_effort": "none"}}
     return {"max_tokens": max_tokens}

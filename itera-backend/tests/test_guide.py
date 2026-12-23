@@ -13,7 +13,7 @@ from sqlalchemy import delete, func, select
 from app.guide import context, suggest
 from app.models.llm_call_log import LLMCallLog
 from app.models.message import Message
-from app.models.pathway import Pathway, PathwayStep
+from app.models.pathway import Pathway, PathwayBook, PathwayStep
 from app.models.progress import RecallEntry
 from app.models.session import Session
 from app.models.user import User
@@ -298,6 +298,28 @@ async def test_open_library_down_leaves_books_unverified(client, db_session, mod
     assert got[-1]["books"] == [{"title": "Python Crash Course", "author": "Eric Matthes", "verified": False}]
 
 
+OWN = "https://openlibrary.org/works/OL9W"
+
+
+@pytest.mark.parametrize("title, author, verified", [
+    ("Theoretical Neuroscience", "Peter Dayan and Laurence F. Abbott", True),
+    ("Theoretical neuroscience: computational models", "L. F. Abbott", True),
+    ("Neuroscience", "Peter Dayan", False),  # another book
+    ("Theoretical Neuroscience", "Eric Kandel", False),
+])
+async def test_a_book_of_the_pathway_is_checked_there_first(client, db_session, model, web, title, author, verified):
+    alice, _ = await seed(db_session, client)
+    db_session.add(PathwayBook(pathway_id=PID, position=1, work_key="/works/OL9W",
+                               title="Theoretical Neuroscience: Computational and Mathematical Modeling",
+                               authors=["Peter Dayan", "Laurence F. Abbott"], url=OWN))
+    await db_session.commit()
+    web.library_down = True  # Open Library is only asked about a book the pathway doesn't have
+    model.chunks = [f'Read it.\n```books\n{json.dumps([{"title": title, "author": author}])}\n```']
+    got = await events(client, alice)
+    assert got[-1]["books"] == [{"title": title, "author": author, "verified": verified,
+                                 **({"url": OWN} if verified else {})}]
+
+
 async def test_private_addresses_are_never_fetched(client, db_session, model, web):
     """The learner steers what the model writes, so its links must not make the server look inside."""
     alice, _ = await seed(db_session, client)
@@ -394,7 +416,7 @@ async def test_the_log_keeps_no_learner_text(monkeypatch, db_session, call_type,
         if fails:
             raise RuntimeError(f"bad request: {SECRET}")
 
-    async def call(messages, temperature, max_tokens):
+    async def call(messages, temperature, max_tokens, **_):
         if fails:
             raise RuntimeError(f"bad request: {SECRET}")
         return reply, "some-model", "groq"
@@ -421,10 +443,10 @@ async def test_server_logs_quote_no_learner_text_when_a_call_fails(monkeypatch, 
         raise RuntimeError(f"bad request: {SECRET}")
         yield
 
-    async def refuse(messages, temperature, max_tokens):
+    async def refuse(messages, temperature, max_tokens, **_):
         raise RuntimeError(f"bad request: {SECRET}")
 
-    async def garble(messages, temperature, max_tokens):
+    async def garble(messages, temperature, max_tokens, **_):
         return f"not json, {SECRET}, see you in 2030", "some-model", "groq"
 
     order = property(lambda self: ["groq", "ollama"])  # so the fallback warning is exercised too
@@ -448,7 +470,7 @@ async def test_server_logs_quote_no_learner_text_when_a_call_fails(monkeypatch, 
 
 
 async def test_other_calls_keep_their_text(monkeypatch, db_session):
-    async def call(messages, temperature, max_tokens):
+    async def call(messages, temperature, max_tokens, **_):
         return "an answer", "some-model", "groq"
 
     monkeypatch.setattr(llm_tracker, "_PROVIDER_CALLS", {"groq": call, "ollama": call})

@@ -88,6 +88,7 @@ async def read(pid: str, user: User | None = Depends(get_optional_user), db: Asy
     pathway = await _find(db, pid)
     return {
         **{name: getattr(pathway, name) for name in PUBLIC_FIELDS},
+        "video_course": pathway.video_course or None,
         "created_at": pathway.created_at,
         "steps": [service.step_payload(s) for s in pathway.steps],
         "books": [service.book_payload(b) for b in pathway.books],

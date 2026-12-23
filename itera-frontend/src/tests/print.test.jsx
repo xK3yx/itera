@@ -60,6 +60,16 @@ describe('the print view', () => {
     expect(screen.queryByRole('banner')).not.toBeInTheDocument()
   })
 
+  it('has the whole course on video', async () => {
+    serve(pathway({ video_course: { title: 'Nursing, all lectures', url: 'https://www.youtube.com/playlist?list=PL9', channel: 'Ward TV' } }))
+    renderApp('/p/abc/print')
+    await title()
+    expect(screen.getByRole('heading', { level: 2, name: 'Whole course on video' })).toBeInTheDocument()
+    for (const text of ['Nursing, all lectures', 'Ward TV', 'https://www.youtube.com/playlist?list=PL9']) {
+      expect(document.body).toHaveTextContent(text)
+    }
+  })
+
   it('does not put "Learn" before a request that starts with it', async () => {
     serve(pathway({ skill: 'learning nursing' }))
     renderApp('/p/abc/print')

@@ -80,7 +80,11 @@ def detect_hallucinations(response: str, call_type: str) -> list:
 
 # ---------- Internal LLM call helpers ----------
 
-async def _call_ollama(messages: list, temperature: float, max_tokens: int) -> tuple[str, str, str]:
+# Calls where a quick look isn't enough: a mistake in a learner's words has to be found.
+REASONING_EFFORT = {"recall_feedback": "medium"}
+
+
+async def _call_ollama(messages: list, temperature: float, max_tokens: int, **_) -> tuple[str, str, str]:
     """Returns (raw_response, model_used, provider)."""
     from openai import AsyncOpenAI
     s = get_settings()
@@ -94,7 +98,8 @@ async def _call_ollama(messages: list, temperature: float, max_tokens: int) -> t
     return resp.choices[0].message.content.strip(), s.ollama_model, "ollama"
 
 
-async def _call_groq(messages: list, temperature: float, max_tokens: int) -> tuple[str, str, str]:
+async def _call_groq(messages: list, temperature: float, max_tokens: int,
+                     effort: str = "low") -> tuple[str, str, str]:
     """Returns (raw_response, model_used, provider)."""
     s = get_settings()
     if not s.groq_api_key:
@@ -106,7 +111,7 @@ async def _call_groq(messages: list, temperature: float, max_tokens: int) -> tup
                 model=model,
                 messages=messages,
                 temperature=temperature,
-                **groq_kwargs(model, max_tokens),
+                **groq_kwargs(model, max_tokens, effort),
             )
         except Exception as err:
             if not is_daily_limit(err):
@@ -128,7 +133,8 @@ async def _call_providers(messages: list, temperature: float, max_tokens: int,
     spent = None  # said instead of whatever the fallback then failed with
     for i, name in enumerate(order):
         try:
-            return await _PROVIDER_CALLS[name](messages, temperature, max_tokens)
+            extra = {"effort": REASONING_EFFORT[call_type]} if call_type in REASONING_EFFORT else {}
+            return await _PROVIDER_CALLS[name](messages, temperature, max_tokens, **extra)
         except Exception as err:
             last_err = err
             if isinstance(err, DailyLimitError):

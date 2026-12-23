@@ -8,7 +8,7 @@ from pathlib import Path
 import httpx
 import pytest
 import pytest_asyncio
-from sqlalchemy import event, func, select
+from sqlalchemy import event, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -16,7 +16,7 @@ from app.catalogue.sync import sync_catalogue
 from app.config import get_settings
 from app.database import Base, get_db
 from app.main import app
-from app.models.pathway import Pathway, PathwayStep
+from app.models.pathway import Pathway, PathwayBook, PathwayStep
 from app.models.progress import RecallEntry, ReviewCard
 from app.models.user import User
 from app.pathways import books, generated, service
@@ -530,3 +530,24 @@ async def test_the_page_is_told_it_is_waiting_for_videos(env, monkeypatch):
     waiting = await _built(env, "watercolour painting")
     assert (await _get(env, waiting))["videos_waiting"] is True
     assert (await _get(env, await _built(env, "python")))["videos_waiting"] is False
+
+
+async def test_the_whole_course_on_video_is_the_pathways_own(env, monkeypatch):
+    course = {"title": "All of watercolour", "url": "https://www.youtube.com/playlist?list=PL9", "channel": "c"}
+
+    async def found(skill, language, steps, client, db, key, **kwargs):
+        return Found([[] for _ in steps], None, course)
+
+    monkeypatch.setattr(generated, "step_videos", found)
+    monkeypatch.setattr(get_settings(), "youtube_api_key", "key")
+    assert (await _get(env, await _built(env, "watercolour painting")))["video_course"] == course
+    assert (await _get(env, await _built(env, "python")))["video_course"] is None
+
+
+async def test_a_saved_book_is_read_with_each_author_once(env):
+    pid = await _built(env, "python")
+    async with env.factory() as db:
+        await db.execute(update(PathwayBook).where(PathwayBook.pathway_id == pid)
+                         .values(authors=["Peter Dayan", "Peter Dayan"]))
+        await db.commit()
+    assert {tuple(b["authors"]) for b in (await _get(env, pid))["books"]} == {("Peter Dayan",)}

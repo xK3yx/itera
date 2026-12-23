@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import useAuthStore from '../store/authStore'
 import { fakeApi, json } from './fakeApi'
@@ -117,6 +117,16 @@ describe('the front', () => {
     await words()
     expect(built()).not.toHaveAccessibleDescription()
   })
+})
+
+it('turns Grammarly off on both writing areas, so its icons never cover the card', async () => {
+  serve()
+  open()
+  for (const box of [await words(), built()]) {
+    for (const name of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) {
+      expect(box).toHaveAttribute(name, 'false')
+    }
+  }
 })
 
 describe('the back', () => {
@@ -272,6 +282,34 @@ describe('AI feedback', () => {
     expect(second).toHaveTextContent('Missed: break leaves a loop')
     expect(screen.getByText('Look at break again.')).toBeInTheDocument()
     expect(screen.getByText("AI feedback, based only on this step's key points.")).toBeInTheDocument()
+  })
+
+  it('shows what is wrong first, in their words, with the correction', async () => {
+    const wrong = [{ point: 1, quote: 'break skips one item', correction: 'break leaves the whole loop.' }]
+    const { user } = await savedView({
+      'POST /api/progress/entries/e1/feedback': json({ feedback: { covered: [0], missed: [1], advice: 'Look at break again.', wrong } }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Get feedback' }))
+    const check = await screen.findByText('Check this:')
+    expect(check.closest('p')).toHaveTextContent('Check this: "break skips one item". break leaves the whole loop.')
+    const list = screen.getByRole('list', { name: 'Feedback on each key point' })
+    expect(check.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('waits up to 90 seconds for the feedback', async () => {
+    await savedView()
+    let signal
+    vi.stubGlobal('fetch', (url, init) => {
+      signal = init.signal
+      return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('', 'AbortError'))))
+    })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Get feedback' }))
+    await act(() => vi.advanceTimersByTimeAsync(80_000))
+    expect(signal.aborted).toBe(false)
+    await act(() => vi.advanceTimersByTimeAsync(11_000))
+    expect(signal.aborted).toBe(true)
+    expect(await screen.findByRole('alert')).toHaveTextContent("Can't reach Itera.")
   })
 
   it("shows the API's message on a 502, and the entry stays saved", async () => {

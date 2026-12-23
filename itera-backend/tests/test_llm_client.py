@@ -31,3 +31,8 @@ def test_reasoning_models_get_token_headroom_and_low_effort():
 
 def test_non_reasoning_models_keep_requested_budget():
     assert groq_kwargs("some/other-model", 200) == {"max_tokens": 200}
+
+
+def test_a_call_may_ask_a_reasoning_model_to_think_longer():
+    assert groq_kwargs("openai/gpt-oss-120b", 200, "medium")["extra_body"] == {"reasoning_effort": "medium"}
+    assert groq_kwargs("some/other-model", 200, "medium") == {"max_tokens": 200}

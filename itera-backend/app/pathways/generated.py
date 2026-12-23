@@ -183,6 +183,8 @@ def _messages(skill: str, request: dict, courses=()) -> list[dict]:
     if request.get("background"):
         lines.append(f"Background (what they already know): {request['background']}")
         lines.append("Leave out what the background already covers; start where it ends.")
+        lines.append("If the background says they lack something this subject needs, the first step teaches the "
+                     "minimum of it in plain words, before anything builds on it.")
     budget = budget_of(request.get("weeks"), request.get("hours_per_week"))
     if budget:
         lines.append(f"Time available: {budget:g} hours in total. The step hours must add up to no more than that.")
@@ -311,7 +313,7 @@ _CHOOSE = (
 
 async def _choose_videos(steps: list[StepDraft], languages: set[str], skill: str) -> None:
     """One request for the whole pathway: each step keeps the model's pick. For 0 it keeps nothing, unless
-    its best-ranked video (never the fallback playlist) plainly names the step.
+    its best-ranked video plainly names the step.
 
     A step the model doesn't answer properly keeps its ranked list, and so do all when the request fails."""
     lines = [f"The learner's programming language: {', '.join(sorted(languages))}"] if languages else []
@@ -336,8 +338,7 @@ async def _choose_videos(steps: list[StepDraft], languages: set[str], skill: str
             if pick:
                 step.videos = step.videos[pick - 1:pick]
             else:
-                step.videos = [v for v in step.videos[:1]
-                               if "/playlist?" not in v["url"] and names_the_step(step.title, skill, v["title"])]
+                step.videos = [v for v in step.videos[:1] if names_the_step(step.title, skill, v["title"])]
 
 
 async def fill_step(
@@ -496,6 +497,7 @@ async def build_generated(
     # Asked before the playlists go in: a search cut short still owes those steps a video of their own.
     waiting = bool(found and found.stopped) and not all(_has_video(s.resources) for s in steps)
     filled = [_show_playlist(draft, found.playlist) for draft in steps] if found else []
+    course = found.playlist if found else None
     if on_videos and (watched or any(filled)):
         async with lock:
             await on_videos(steps)
@@ -505,7 +507,7 @@ async def build_generated(
     books = [b for b in books if _fits(b.get("title", ""), languages)]
     return PathwayDraft(
         kind="generated", title=plan["title"], course_id=None, steps=steps, books=books,
-        videos_waiting=waiting,
+        videos_waiting=waiting, video_course=course or ({} if waiting else None),
         budget_note=budget_note(sum(s.hours for s in steps), request.get("weeks"), request.get("hours_per_week")),
         **formal_route_fields(skill, committed_routes()),
     )
@@ -526,9 +528,10 @@ async def add_missing_videos(db: AsyncSession, client: httpx.AsyncClient, pid: s
     await db.commit()  # hand the connection back for the lookups
 
     stopped, playlist = None, None
+    lacking = {n for n, d in enumerate(drafts.values()) if _needs_video(d.resources)}
     if missing:
         found = await step_videos(skill, _search_language(skill, languages), list(drafts.values()), client, db,
-                                  yt_key, allowed=lambda title: _fits(title, languages))
+                                  yt_key, allowed=lambda title: _fits(title, languages), wanted=lacking)
         stopped, playlist = found.stopped, found.playlist
         for draft, candidates in zip(drafts.values(), found.candidates):
             draft.videos = video_resources(candidates)
@@ -543,7 +546,6 @@ async def add_missing_videos(db: AsyncSession, client: httpx.AsyncClient, pid: s
         draft = drafts[step.id]
         draft.resources = list(step.resources)
         if _has_video(draft.resources):  # the whole playlist: only a video of the step's own replaces it
-            draft.videos = [v for v in draft.videos if "/playlist?" not in v["url"]]
             if not draft.videos:
                 continue
             draft.resources = [r for r in draft.resources if r.get("note") != WHOLE_PLAYLIST]
@@ -552,6 +554,8 @@ async def add_missing_videos(db: AsyncSession, client: httpx.AsyncClient, pid: s
         if draft.resources != step.resources:
             step.resources = draft.resources
             added += 1
+    if pathway.video_course == {} and playlist:  # None: built before pathways showed one
+        pathway.video_course = playlist
     if stopped is None:
         pathway.videos_waiting = False
     await db.commit()
