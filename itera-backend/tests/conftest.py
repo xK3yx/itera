@@ -82,6 +82,13 @@ async def client(db_session):
     app.dependency_overrides.clear()
 
 
+def with_topics(plan: dict) -> dict:
+    """The plan with core topics that its first six steps cover, as a complete answer has them."""
+    titles = [step["title"] for step in plan["steps"][:6]]
+    return {**plan, "core_topics": titles,
+            "coverage": [{"topic": t, "step": n} for n, t in enumerate(titles, 1)]}
+
+
 async def register(client, email="user@example.com", username="user", password="password123"):
     """Register a user and return auth headers."""
     res = await client.post(

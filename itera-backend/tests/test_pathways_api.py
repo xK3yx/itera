@@ -23,7 +23,7 @@ from app.pathways import books, generated, service
 from app.pathways.videos import Found
 from app.services import llm_tracker
 from app.services.llm_client import DailyLimitError
-from tests.conftest import register
+from tests.conftest import register, with_topics
 
 pytestmark = pytest.mark.asyncio
 
@@ -81,9 +81,9 @@ async def env(tmp_path, monkeypatch):
         return llm["on"]
 
     async def outline_reply(messages, **kwargs):
-        return {"title": "Watercolour", "steps": [
+        return with_topics({"title": "Watercolour", "steps": [
             {"title": f"Topic {n}", "goal": "Paint", "hours": 3, "key_points": ["a", "b", "c"],
-             "reading_titles": []} for n in range(1, 7)]}
+             "reading_titles": []} for n in range(1, 7)]})
 
     async def no_books(skill):
         return []
@@ -359,7 +359,7 @@ async def test_an_ai_written_pathway_needs_three_requests(env, monkeypatch):
     asked = []
     steps = [{"title": f"Topic {n}", "goal": "Paint", "hours": 3, "key_points": ["a", "b", "c"]}
              for n in range(1, 7)]
-    replies = {"You plan self-study": {"title": "Watercolour", "steps": steps},
+    replies = {"You plan self-study": with_topics({"title": "Watercolour", "steps": steps}),
                "You choose a video": {"videos": {str(n): 2 for n in range(1, 7)}},
                "You recommend real": {"books": []}}
 

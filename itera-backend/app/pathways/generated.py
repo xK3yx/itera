@@ -1,11 +1,14 @@
 """A pathway outlined by the LLM, with every link verified."""
 import asyncio
 import logging
+import math
+import os
 import re
 from typing import Awaitable, Callable
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError, field_validator
+from rapidfuzz import fuzz
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -22,11 +25,12 @@ from app.pathways.videos import step_videos
 from app.pathways.wikipedia import readings
 from app.services.llm_client import DailyLimitError
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
-from app.services.resource_search import LANGUAGES, languages_in, topic_language
+from app.services.resource_search import LANGUAGES, keywords, languages_in, topic_language
 
 logger = logging.getLogger(__name__)
 
 MIN_STEPS, MAX_STEPS = 6, 12
+MIN_TOPICS, MAX_TOPICS = 6, 12
 ATTEMPTS = 2
 FILL_AT_ONCE = 3
 CHOOSE_TIMEOUT_S = 30.0  # no card waits for it; long enough to sit out a per-minute limit
@@ -87,7 +91,49 @@ class _Step(BaseModel):
 
 class _Outline(BaseModel):
     title: str = Field(min_length=1)
+    core_topics: list[str] = []
     steps: list[_Step] = Field(min_length=MIN_STEPS, max_length=MAX_STEPS)
+    coverage: list[dict] = []
+
+    # A muddled topic list is asked for again, like a missing one: it never fails the plan.
+    @field_validator("core_topics", mode="before")
+    @classmethod
+    def _topics(cls, value):
+        names = [v.strip() for v in value if isinstance(v, str)] if isinstance(value, list) else []
+        return [n for n in names if n][:MAX_TOPICS]
+
+    @field_validator("coverage", mode="before")
+    @classmethod
+    def _entries(cls, value):
+        return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+def _same_word(word: str, other: str) -> bool:
+    """"sorting" and "sort", "recursion" and "recursive", "color" and "colour"."""
+    stem, short = len(os.path.commonprefix([word, other])), min(len(word), len(other))
+    return word == other or (short >= 4 and stem >= max(4, short - 3)) or fuzz.ratio(word, other) >= 85
+
+
+def _mentions(text: str, topic: str, skill: str) -> bool:
+    """Whether the text names the topic: half of the words that set it apart from the rest of the subject."""
+    words = keywords(topic) - keywords(skill) or keywords(topic)
+    if not words:  # "I/O"
+        return topic.lower() in text.lower()
+    there = keywords(text)
+    return sum(any(_same_word(w, o) for o in there) for w in words) >= math.ceil(len(words) / 2)
+
+
+def _uncovered(plan: dict, skill: str) -> list[str]:
+    """Core topics that no step is given for, or whose step doesn't name them."""
+    given: dict[str, list] = {}
+    for entry in plan["coverage"]:
+        given.setdefault(str(entry.get("topic", "")).strip().lower(), []).append(entry.get("step"))
+    texts = [" ".join([s["title"], s["goal"], *s["key_points"]]) for s in plan["steps"]]
+    return [
+        topic for topic in plan["core_topics"]
+        if not any(type(n) is int and 0 < n <= len(texts) and _mentions(texts[n - 1], topic, skill)
+                   for n in given.get(topic.lower(), []))
+    ]
 
 
 def _named_languages(request: dict) -> set[str]:
@@ -160,13 +206,16 @@ def _messages(skill: str, request: dict, courses=()) -> list[dict]:
             f"You plan self-study pathways. Return {MIN_STEPS} to {MAX_STEPS} ordered steps. {stack}"
             "Cover the core topics a standard introductory course on this subject teaches, within the time available, "
             "and combine smaller topics before leaving one out. "
+            f'First list those {MIN_TOPICS} to {MAX_TOPICS} topics in "core_topics", in a few words each. Then '
+            'write the steps. Then in "coverage" give every topic the number of the step that teaches it; that '
+            "step's title, goal or key points must name the topic in the same words. "
             "For each step give up to 2 short titles of encyclopedia articles about its topic. "
             "The title is a plain name for what they will learn, without words like \"Self-Study Pathway\". "
             f"{_ON_PAPER if route and route.gated else _HANDS_ON}"
             "Do not write any web addresses. Reply with JSON only: "
-            '{"title": "...", "steps": [{"title": "...", "goal": "one line", "hours": 8, '
+            '{"title": "...", "core_topics": ["topic"], "steps": [{"title": "...", "goal": "one line", "hours": 8, '
             '"key_points": ["3 to 6 short points"], "reading_titles": ["Article title"], '
-            '"task": "one thing to do"}]}'
+            '"task": "one thing to do"}], "coverage": [{"topic": "topic", "step": 1}]}'
             f"{offer}"
         )},
         {"role": "user", "content": "\n".join(lines)},
@@ -186,7 +235,7 @@ async def outline(skill: str, request: dict, courses=()) -> dict:
         complaints = []
         try:
             reply = await tracked_llm_call_with_json_retry(
-                messages, call_type="pathway_outline", temperature=0, max_tokens=4000, max_retries=0,
+                messages, call_type="pathway_outline", temperature=0, max_tokens=4500, max_retries=0,
             )
             chosen = reply.get("course_id") if isinstance(reply, dict) else None
             if isinstance(chosen, str) and chosen in offered:
@@ -202,6 +251,14 @@ async def outline(skill: str, request: dict, courses=()) -> dict:
             logger.warning("[Outline] attempt %d failed: %s", attempt + 1, type(e).__name__)
             complaints.append("it was not valid JSON")
         else:
+            topics_missing = _uncovered(result, skill)
+            if len(result["core_topics"]) < MIN_TOPICS:
+                complaints.append(f"core_topics must list {MIN_TOPICS} to {MAX_TOPICS} topics")
+            if topics_missing:
+                complaints.append("these core topics are not named by the step given for them: "
+                                  f"{'; '.join(topics_missing)}. Name each in that step's title, goal or key points, "
+                                  "combining topics where time is short")
+            del result["core_topics"], result["coverage"]
             best = result
             drift = _drifting(result["steps"], allowed)
             if drift:

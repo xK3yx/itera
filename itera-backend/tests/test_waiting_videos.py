@@ -12,6 +12,7 @@ from app.models.pathway import Pathway, PathwayStep
 from app.models.progress import RecallEntry, ReviewCard, StepCheck
 from app.models.user import User
 from app.pathways import generated
+from tests.conftest import with_topics
 from tests.test_videos import COURSE, QUOTA, YouTube, listing, watch
 
 pytestmark = pytest.mark.asyncio
@@ -181,7 +182,7 @@ PLAN = {"title": "t", "steps": [{"title": t, "goal": "g", "hours": 1, "key_point
 
 async def _build(db, monkeypatch, youtube):
     async def reply(messages, **kwargs):
-        return PLAN if kwargs["call_type"] == "pathway_outline" else {"videos": {}}
+        return with_topics(PLAN) if kwargs["call_type"] == "pathway_outline" else {"videos": {}}
 
     async def no_books(*args):
         return []

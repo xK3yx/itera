@@ -8,6 +8,7 @@ from app.models.catalogue import Course, CourseUnit
 from app.pathways import books, generated, wikipedia
 from app.pathways.videos import Found
 from app.pathways.generated import OutlineError, build_generated, fill_step, outline
+from tests.conftest import with_topics
 from tests.test_videos import COURSE, YouTube
 
 pytestmark = pytest.mark.asyncio
@@ -22,7 +23,7 @@ def _step(title, hours=5, titles=()):
 
 def _outline(titles=None, hours=5, title="A plan"):
     titles = titles or [f"Topic {n}" for n in range(1, 7)]
-    return {"title": title, "steps": [_step(t, hours) for t in titles]}
+    return with_topics({"title": title, "steps": [_step(t, hours) for t in titles]})
 
 
 class FakeLLM:
@@ -148,7 +149,7 @@ BUDGET = {"text": "data analyst", "weeks": 26, "hours_per_week": 5}
     ([140], 1, None),  # within 10 % of 130
 ])
 async def test_the_time_budget(db_session, llm, hours, calls, note):
-    fake = llm(*[{"title": "t", "steps": [_step(f"Topic {n}", h / 8) for n in range(8)]} for h in hours])
+    fake = llm(*[_outline([f"Topic {n}" for n in range(8)], h / 8) for h in hours])
     draft, _ = await _build(db_session, BUDGET)
     assert len(fake.calls) == calls and draft.budget_note == note
     assert "130" in fake.text(0)
@@ -777,3 +778,90 @@ async def test_the_prompt_asks_for_the_core_topics_of_an_introductory_course(llm
     prompt = fake.text().lower()
     assert "core topics a standard introductory course on this subject teaches, within the time available" in prompt
     assert "combine smaller topics before leaving one out" in prompt
+
+
+# ---------- Complete plans: the core topics and the step that covers each ----------
+
+SUBJECTS = ["Arrays", "Linked lists", "Hash tables", "Trees", "Sorting", "Searching"]
+
+
+def _plan(topics=SUBJECTS, coverage=None, **changes):
+    steps = [_step(title) for title in SUBJECTS]
+    for at, fields in changes.items():
+        steps[int(at[1:]) - 1] |= fields
+    coverage = [(t, n) for n, t in enumerate(topics, 1)] if coverage is None else coverage
+    return {"title": "DSA", "core_topics": list(topics), "steps": steps,
+            "coverage": [{"topic": t, "step": n} for t, n in coverage]}
+
+
+async def _asked(llm, *replies):
+    fake = llm(*replies)
+    result = await outline("data structures and algorithms", {"text": "data structures and algorithms"})
+    return fake, result
+
+
+async def test_the_prompt_asks_for_the_topics_before_the_steps(llm):
+    fake, _ = await _asked(llm, _plan())
+    prompt = fake.text()
+    assert "6 to 12" in prompt
+    shape = prompt.split("Reply with JSON only:")[1]
+    assert shape.index('"core_topics"') < shape.index('"steps"') < shape.index('"coverage"')
+
+
+async def test_a_complete_answer_costs_one_request(llm):
+    fake, result = await _asked(llm, _plan())
+    assert len(fake.calls) == 1 and set(result) == {"title", "steps"}
+
+
+@pytest.mark.parametrize("field, value", [
+    ("title", "Hashing with tables"), ("goal", "Store values in a hash table"),
+    ("key_points", ["a", "b", "Hash tables and collisions"]),
+])
+async def test_a_topic_may_be_named_in_the_title_goal_or_key_points(llm, field, value):
+    fake, _ = await _asked(llm, _plan(s3={"title": "Lookups", "goal": "g", field: value}))
+    assert len(fake.calls) == 1
+
+
+async def test_topics_combined_into_one_step_are_covered(llm):
+    topics = [*SUBJECTS, "Stacks and queues", "Recursion"]
+    coverage = [(t, n) for n, t in enumerate(SUBJECTS, 1)] + [("Stacks and queues", 2), ("Recursion", 4)]
+    fake, _ = await _asked(llm, _plan(topics, coverage, s2={"key_points": ["Stacks", "Queues", "c"]},
+                                      s4={"goal": "Walk trees recursively"}))
+    assert len(fake.calls) == 1
+
+
+@pytest.mark.parametrize("coverage", [
+    [(t, n) for n, t in enumerate(SUBJECTS[:5], 1)],  # no step given
+    [(t, n) for n, t in enumerate(SUBJECTS[:5], 1)] + [("Searching", 9)],  # no such step
+    [(t, n) for n, t in enumerate(SUBJECTS[:5], 1)] + [("Searching", 1)],  # that step doesn't mention it
+])
+async def test_an_uncovered_topic_is_named_in_the_one_retry(llm, coverage):
+    fake, result = await _asked(llm, _plan(coverage=coverage), _plan())
+    assert len(fake.calls) == 2
+    retry = fake.calls[1][0][-1]["content"]
+    assert "Searching" in retry and "Hash tables" not in retry
+    assert result["steps"][5]["title"] == "Searching"
+
+
+async def test_the_skills_own_words_do_not_count_as_covering(llm):
+    topics = [*SUBJECTS[:5], "Graph algorithms"]
+    fake, _ = await _asked(llm, _plan(topics, s6={"goal": "Compare algorithms"}), _plan())
+    assert len(fake.calls) == 2 and "Graph algorithms" in fake.calls[1][0][-1]["content"]
+
+
+@pytest.mark.parametrize("topics", [[], SUBJECTS[:5]])
+async def test_too_few_topics_are_asked_for_again(llm, topics):
+    fake, _ = await _asked(llm, _plan(topics), _plan())
+    assert len(fake.calls) == 2 and "core_topics" in fake.calls[1][0][-1]["content"]
+
+
+async def test_a_plan_still_missing_a_topic_is_used_anyway(llm):
+    short = _plan(coverage=[("Arrays", 1)])
+    fake, result = await _asked(llm, short, short)
+    assert len(fake.calls) == 2 and len(result["steps"]) == 6
+
+
+@pytest.mark.parametrize("junk", [{"coverage": "all"}, {"coverage": [{"topic": "Arrays"}, 7]}, {"core_topics": 3}])
+async def test_a_muddled_topic_list_never_fails_the_plan(llm, junk):
+    fake, result = await _asked(llm, _plan() | junk)
+    assert len(fake.calls) == 2 and len(result["steps"]) == 6
