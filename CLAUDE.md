@@ -16,7 +16,7 @@ Plain conventional commits: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `te
 
 ## Branches
 
-The rebuild runs on the `rebuild` integration branch. Each phase is a branch off `rebuild` (`phase1/setup-speed`, `phase2/pathway-engine`, ...) with a PR back into `rebuild`. `main` stays on the working app until phase 4 is accepted.
+`main` is the released app. Work happens on short branches off `main`, each with a PR back into `main`.
 
 ## Skills to use
 

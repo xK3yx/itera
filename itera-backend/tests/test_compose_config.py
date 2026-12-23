@@ -22,8 +22,13 @@ def test_web_port_from_env(compose):
     assert compose["services"]["web"]["ports"][0] == "${WEB_PORT:-8080}:80"
 
 
-def test_api_port_from_env(compose):
-    assert compose["services"]["api"]["ports"][0] == "${API_PORT:-8000}:8000"
+def test_api_port_from_env_and_only_on_this_computer(compose):
+    # Reached directly, the API would believe a forwarded address the visitor made up.
+    assert compose["services"]["api"]["ports"] == ["127.0.0.1:${API_PORT:-8000}:8000"]
+
+
+def test_the_api_trusts_one_proxy(compose):
+    assert compose["services"]["api"]["environment"]["PROXY_HOPS"] == "${PROXY_HOPS:-1}"
 
 
 def test_no_chroma_volume(compose):

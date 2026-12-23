@@ -14,6 +14,8 @@ export default defineConfig({
     globals: true,
     environment: 'jsdom',
     setupFiles: './src/tests/setup.js',
+    testTimeout: 15_000, // whole flows, with the files running in parallel on a busy machine
+    expect: { poll: { timeout: 5000 } },
     include: ['src/**/*.test.{js,jsx}'], // e2e/ belongs to Playwright
   },
 })

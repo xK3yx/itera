@@ -98,6 +98,22 @@ Keep your keys private. `.env` is never committed to Git. After changing it, run
 
 **Ollama instead of Groq:** if you run [Ollama](https://ollama.com) on the same computer, Itera can use it. Run `ollama pull qwen2.5:7b`, and set `LLM_PRIMARY=ollama` in `.env`. Itera uses Ollama only once that model has been downloaded. It is slower, and needs a fairly powerful computer.
 
+## Hosting it for others
+
+At home there are no daily limits: you use your own keys. If other people will use your copy, set these in `.env` and run `docker compose up -d` again:
+
+```
+USAGE_LIMITS=true
+PROXY_HOPS=2
+```
+
+- `USAGE_LIMITS` gives each person, per day (UTC): 5 AI-written pathways signed in and 2 signed out, 20 questions to the guide and 20 AI feedbacks. Each number is a setting in [`.env.example`](.env.example). A pathway built on a course without the AI is not counted, and one address can make 10 accounts a day.
+- A person is the account when signed in, otherwise the network address. Only a keyed hash of the address is stored, for two days.
+- `PROXY_HOPS` is the number of proxies you trust in front of the API. It is 1 as shipped, for the web container. With one proxy of your own in front (for HTTPS, say) it is 2. Set it wrongly and either everyone shares one limit (too low) or a visitor can make up an address (too high).
+- The API's port is published on this computer only, so visitors must come through the web port.
+
+Sign-in protection is always on: after 10 failed sign-ins for one email from one address in 15 minutes, or 50 from one address in an hour, sign-in waits until that time has passed. Passwords can't be reset.
+
 ## Other settings
 
 All settings are in `.env`; [`.env.example`](.env.example) explains each one. Passwords and signing secrets left as `change-me` are generated on first start.

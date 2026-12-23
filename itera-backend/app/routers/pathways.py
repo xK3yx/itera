@@ -2,11 +2,12 @@ import json
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import usage
 from app.database import get_db
 from app.middleware.auth_middleware import get_current_user, get_optional_user
 from app.models.pathway import Pathway, PathwayBook, PathwayStep, new_public_id
@@ -39,11 +40,13 @@ async def _find(db: AsyncSession, pid: str) -> Pathway:
 @router.post("/", status_code=201)
 async def create(
     request: PathwayRequest,
+    http: Request,
     user: User | None = Depends(get_optional_user),
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        pathway = await service.create_pathway(db, request, user.id if user else None)
+        pathway = await service.create_pathway(db, request, user.id if user else None,
+                                               lambda: usage.allow(db, "pathway", http, user))
     except service.NoGeneratorError as e:
         raise HTTPException(status_code=503, detail=str(e)) from None
     return {"id": pathway.id, "status": pathway.status}

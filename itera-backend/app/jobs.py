@@ -12,6 +12,7 @@ from app.models.catalogue import Course
 from app.models.link_check import LinkCheck
 from app.models.pathway import Pathway, PathwayBook, PathwayStep
 from app.models.progress import StepCheck
+from app.models.usage import SignInAttempt, UsageCount
 from app.pathways import service
 from app.pathways.anchored import FALLBACK_NOTE
 from app.pathways.books import CACHE_FOR, find_books, reading_cache_key
@@ -142,6 +143,14 @@ async def expire_anonymous(db: AsyncSession, now: datetime) -> int:
     return len(ids)
 
 
+async def prune_usage(db: AsyncSession, now: datetime) -> int:
+    """Counts and failed sign-ins are kept for two days."""
+    done = await db.execute(delete(UsageCount).where(UsageCount.day < now.date() - DAY))
+    tried = await db.execute(delete(SignInAttempt).where(SignInAttempt.window_start < now - 2 * DAY))
+    await db.commit()
+    return done.rowcount + tried.rowcount
+
+
 async def warm_books(db: AsyncSession, client: httpx.AsyncClient) -> int:
     """Look up every catalogue reading ahead of time, one course at a time to be kind to Open Library."""
     courses = [c for c in await service.load_courses(db) if c.readings]
@@ -167,6 +176,7 @@ async def run_once() -> None:
         _run_job("links checked", lambda db, client: sweep_links(db, client)),
     )
     await _run_job("pathways expired", lambda db, _: expire_anonymous(db, datetime.now(timezone.utc)))
+    await _run_job("usage counts deleted", lambda db, _: prune_usage(db, datetime.now(timezone.utc)))
 
 
 async def daily_loop() -> None:

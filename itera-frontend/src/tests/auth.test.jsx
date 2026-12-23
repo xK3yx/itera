@@ -174,7 +174,8 @@ describe('the password rule', () => {
   it('is shown under the field when signing up, not when signing in', () => {
     fakeApi()
     const view = renderApp('/signup')
-    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription('At least 8 characters, at most 72 bytes.')
+    expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(
+      "At least 8 characters, at most 72 bytes. Itera can't reset passwords, so keep yours somewhere safe.")
     view.unmount()
     renderApp('/signin')
     expect(screen.getByLabelText('Password')).not.toHaveAccessibleDescription()
