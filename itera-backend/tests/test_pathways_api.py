@@ -519,3 +519,14 @@ async def test_a_used_up_day_is_what_the_building_page_says(env, monkeypatch):
     assert asked == ["pathway_outline"]  # asking again would not help
     anchored = await _built(env, "python")
     assert (await _get(env, anchored))["status"] == "ready"
+
+
+async def test_the_page_is_told_it_is_waiting_for_videos(env, monkeypatch):
+    async def stopped(skill, language, steps, client, db, key, **kwargs):
+        return Found([[] for _ in steps], RuntimeError("quota"))
+
+    monkeypatch.setattr(generated, "step_videos", stopped)
+    monkeypatch.setattr(get_settings(), "youtube_api_key", "key")
+    waiting = await _built(env, "watercolour painting")
+    assert (await _get(env, waiting))["videos_waiting"] is True
+    assert (await _get(env, await _built(env, "python")))["videos_waiting"] is False

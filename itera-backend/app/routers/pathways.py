@@ -23,6 +23,7 @@ router = APIRouter(prefix="/api/pathways", tags=["Pathways"])
 PUBLIC_FIELDS = (
     "id", "title", "skill", "kind", "status", "error", "course_id", "before_you_start", "next_course",
     "budget_note", "formal_route", "formal_route_collapsed", "review_enabled", "source_pathway_id",
+    "videos_waiting",
 )
 
 

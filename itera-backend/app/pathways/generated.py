@@ -8,8 +8,10 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.models.catalogue import Course, CourseUnit
+from app.models.pathway import Pathway
 from app.pathways.books import find_books, llm_propose_books
 from app.pathways.drafts import BUDGET_SLACK, PathwayDraft, StepDraft, budget_note, budget_of
 from app.pathways.formal_routes import committed_routes, formal_route_fields, match_formal_route
@@ -324,6 +326,15 @@ def video_resources(candidates: list[dict]) -> list[dict]:
             for v in candidates]
 
 
+def _has_video(resources: list[dict]) -> bool:
+    return any(r["kind"] == "video" for r in resources)
+
+
+def _search_language(skill: str, languages: set[str]) -> str | None:
+    """The programming language to search with: the skill's own, else the learner's."""
+    return topic_language(skill) or next((name for name in LANGUAGES if name in languages), None)
+
+
 def _add_video(draft: StepDraft, used: set[str]) -> None:
     """The best one no earlier step shows; the best one again rather than none."""
     if not draft.videos:
@@ -365,8 +376,7 @@ async def build_generated(
     outlined = [StepDraft(s["title"], s["goal"], s["hours"], list(s["key_points"])) for s in plan["steps"]]
     search = None
     if yt_key:
-        language = topic_language(skill) or next((name for name in LANGUAGES if name in languages), None)
-        search = asyncio.create_task(step_videos(skill, language, outlined, client, db, yt_key,
+        search = asyncio.create_task(step_videos(skill, _search_language(skill, languages), outlined, client, db, yt_key,
                                                  allowed=lambda title: _fits(title, languages), lock=lock))
 
     async def fill(step):
@@ -408,6 +418,46 @@ async def build_generated(
     books = [b for b in books if _fits(b.get("title", ""), languages)]
     return PathwayDraft(
         kind="generated", title=plan["title"], course_id=None, steps=steps, books=books,
+        videos_waiting=bool(found and found.stopped) and not all(_has_video(s.resources) for s in steps),
         budget_note=budget_note(sum(s.hours for s in steps), request.get("weeks"), request.get("hours_per_week")),
         **formal_route_fields(skill, committed_routes()),
     )
+
+
+async def add_missing_videos(db: AsyncSession, client: httpx.AsyncClient, pid: str, yt_key: str,
+                             ) -> tuple[int, Exception | None]:
+    """Give a waiting pathway's steps the videos they lack, and change nothing else.
+
+    Returns (how many steps got one, what stopped the search, if anything did)."""
+    query = (select(Pathway).where(Pathway.id == pid).options(selectinload(Pathway.steps))
+             .execution_options(populate_existing=True))
+    pathway = (await db.execute(query)).scalar_one()
+    skill, languages = pathway.skill, _named_languages(pathway.request)
+    drafts = {s.id: StepDraft(s.title, s.goal, s.hours, list(s.key_points), resources=list(s.resources))
+              for s in pathway.steps}
+    missing = [d for d in drafts.values() if not _has_video(d.resources)]
+    await db.commit()  # hand the connection back for the lookups
+
+    stopped = None
+    if missing:
+        found = await step_videos(skill, _search_language(skill, languages), list(drafts.values()), client, db,
+                                  yt_key, allowed=lambda title: _fits(title, languages))
+        stopped = found.stopped
+        for draft, candidates in zip(drafts.values(), found.candidates):
+            draft.videos = video_resources(candidates)
+        await _choose_videos(missing, languages)
+
+    pathway = (await db.execute(query)).scalar_one()  # as it is now: the lookups took a while
+    used = {r["url"] for s in pathway.steps for r in s.resources if r["kind"] == "video"}
+    added = 0
+    for step in pathway.steps:
+        if step.id in drafts and not _has_video(step.resources) and drafts[step.id].videos:
+            draft = drafts[step.id]
+            draft.resources = list(step.resources)
+            _add_video(draft, used)
+            step.resources = draft.resources
+            added += 1
+    if stopped is None:
+        pathway.videos_waiting = False
+    await db.commit()
+    return added, stopped

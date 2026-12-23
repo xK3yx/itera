@@ -193,3 +193,25 @@ async def test_migration_clears_learner_text_already_in_the_call_log():
         ("recall_feedback", [], "", None, None, 12, 34),
         ("step_outline", [{"content": "my words"}], "my words", "kept", [{"value": "my words"}], 12, 34),
     ]
+
+
+@pytest.mark.skipif(not POSTGRES, reason="set TEST_POSTGRES_URL to test the migration")
+@pytest.mark.asyncio
+async def test_migration_marks_ai_written_pathways_missing_a_video():
+    await _sql("DROP SCHEMA public CASCADE")
+    await _sql("CREATE SCHEMA public")
+    _alembic("upgrade", "n0o1p2q3r4s5")
+    video, reading = '[{"kind": "video"}]', '[{"kind": "reading"}]'
+    pathways = {"some": ("generated", "ready", [video, reading]), "none": ("generated", "ready", ["[]"]),
+                "full": ("generated", "ready", [video, video]), "course": ("anchored", "ready", [reading]),
+                "failed": ("generated", "failed", [reading])}
+    for pid, (kind, status, steps) in pathways.items():
+        await _sql("INSERT INTO pathways (id, skill, request, kind, title, status, before_you_start, review_enabled, "
+                   f"formal_route_collapsed) VALUES ('{pid}', 's', '{{}}', '{kind}', 't', '{status}', '[]', true, false)")
+        for position, resources in enumerate(steps, 1):
+            await _sql("INSERT INTO pathway_steps (id, pathway_id, position, title, goal, hours, key_points, "
+                       f"resources, problem_sets) VALUES ('{uuid.uuid4()}', '{pid}', {position}, 't', 'g', 1, '[]', "
+                       f"'{resources}', '[]')")
+    _alembic("upgrade", "head")
+    marked = await _sql("SELECT id FROM pathways WHERE videos_waiting ORDER BY id")
+    assert [r[0] for r in marked] == ["none", "some"]

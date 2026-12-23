@@ -1,4 +1,5 @@
-"""Daily housekeeping inside the API process: warm caches, re-check links, expire old pathways."""
+"""Housekeeping inside the API process: daily, warm caches, re-check links and expire old pathways;
+every few hours, add the videos pathways are waiting for."""
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
@@ -8,6 +9,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.config import get_settings
 from app.models.catalogue import Course
 from app.models.link_check import LinkCheck
 from app.models.pathway import Pathway, PathwayBook, PathwayStep
@@ -15,9 +17,11 @@ from app.models.progress import StepCheck
 from app.models.usage import SignInAttempt, UsageCount
 from app.pathways import service
 from app.pathways.anchored import FALLBACK_NOTE
+from app.pathways.generated import add_missing_videos
 from app.pathways.books import CACHE_FOR, find_books, reading_cache_key
 from app.pathways.practice import committed_platforms
 from app.pathways.verify import as_utc, is_transient, verify_many
+from app.services.resource_search import QuotaError
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +31,8 @@ LINKS_REFRESH_AFTER = timedelta(days=6)
 BOOKS_REFRESH_AFTER = CACHE_FOR - DAY
 ANONYMOUS_LIFETIME = timedelta(days=90)
 CHUNK = 500
+VIDEOS_EVERY = timedelta(hours=3)
+VIDEOS_PER_RUN = 10
 
 
 def _definitely_dead(ok: bool, status: int | None) -> bool:
@@ -161,6 +167,28 @@ async def warm_books(db: AsyncSession, client: httpx.AsyncClient) -> int:
     return len(courses)
 
 
+async def fill_videos(db: AsyncSession, client: httpx.AsyncClient) -> int:
+    """Waiting pathways, oldest first, until one finds the day's quota spent. Returns the steps given a video."""
+    key = get_settings().youtube_api_key
+    if not key:
+        return 0
+    ids = list((await db.scalars(
+        select(Pathway.id).where(Pathway.videos_waiting, Pathway.status == "ready")
+        .order_by(Pathway.created_at, Pathway.id).limit(VIDEOS_PER_RUN))))
+    added = 0
+    for pid in ids:
+        try:
+            count, stopped = await add_missing_videos(db, client, pid, key)
+        except Exception:  # noqa: BLE001 - deleted meanwhile, say: the others still get theirs
+            logger.exception("[Jobs] videos for %s failed", pid)
+            await db.rollback()
+            continue
+        added += count
+        if isinstance(stopped, QuotaError):
+            break
+    return added
+
+
 async def _run_job(name: str, job) -> None:
     try:
         async with service.session_factory() as db, service.new_client() as client:
@@ -179,12 +207,20 @@ async def run_once() -> None:
     await _run_job("usage counts deleted", lambda db, _: prune_usage(db, datetime.now(timezone.utc)))
 
 
+async def fill_waiting() -> None:
+    await _run_job("videos added", fill_videos)
+
+
 async def daily_loop() -> None:
     try:
         async with service.session_factory() as db:
             await service.fail_interrupted(db)
     except Exception:  # noqa: BLE001
         logger.exception("[Jobs] could not tidy interrupted builds")
-    while True:
-        await run_once()
-        await asyncio.sleep(DAY.total_seconds())
+    rounds = 0
+    while True:  # one after the other, so two jobs never write the same steps
+        if rounds % (DAY // VIDEOS_EVERY) == 0:
+            await run_once()
+        await fill_waiting()
+        rounds += 1
+        await asyncio.sleep(VIDEOS_EVERY.total_seconds())

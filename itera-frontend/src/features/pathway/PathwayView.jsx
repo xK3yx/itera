@@ -139,6 +139,11 @@ export default function PathwayView({ pathway }) {
             </Button>
           )}
         </div>
+        {pathway.videos_waiting && (
+          <p className="text-sm text-muted">
+            Some videos are still missing. Itera adds them when YouTube&apos;s daily limit resets.
+          </p>
+        )}
         {!wide && (
           <div>
             <PrintButton pid={pid} />

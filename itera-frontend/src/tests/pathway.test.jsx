@@ -341,6 +341,24 @@ describe('a long pathway', () => {
   })
 })
 
+describe('videos still to come', () => {
+  const line = () => screen.queryByText("Some videos are still missing. Itera adds them when YouTube's daily limit resets.")
+
+  it('says so under the steps while the pathway waits', async () => {
+    serve(pathway({ videos_waiting: true }))
+    renderApp('/p/abc/step/1')
+    const shown = await card()
+    expect(shown.compareDocumentPosition(line()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('says nothing otherwise', async () => {
+    serve(pathway({ videos_waiting: false }))
+    renderApp('/p/abc/step/1')
+    await card()
+    expect(line()).not.toBeInTheDocument()
+  })
+})
+
 describe('the formal route', () => {
   const route = {
     id: 'nursing', gated: true, summary: 'Working as a nurse needs a licence.',

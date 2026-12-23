@@ -2,7 +2,7 @@
 import secrets
 import uuid
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text, false
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
@@ -32,6 +32,8 @@ class Pathway(Base):
     formal_route = Column(JSONB, nullable=True)  # shown before step 1 for degree- or licence-gated skills
     formal_route_collapsed = Column(Boolean, nullable=False, default=False)
     review_enabled = Column(Boolean, nullable=False, default=True)
+    # YouTube's quota or an error cut the video search short: a job fills the gaps later.
+    videos_waiting = Column(Boolean, nullable=False, default=False, server_default=false())
     source_pathway_id = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     # While building: the daily-limit ticket, so a failed or interrupted build gives the count back.
