@@ -34,6 +34,7 @@ _FITS = 2  # one word of the step's title, or two of its key points
 class Found:
     candidates: list[list[dict]]  # per step, best first: {"title", "url", "channel"}
     stopped: Exception | None = None  # quota or an error cut the search short
+    playlist: dict | None = None  # the best one that passed, for a step left with nothing
 
 
 async def _playlist_videos(client: httpx.AsyncClient, key: str, playlist: str) -> list[str]:
@@ -142,12 +143,12 @@ def _match(step, skill: str, pool: dict, allowed: Callable[[str], bool]) -> list
              "channel": v["channel"]} for _, v in sorted(scored, key=lambda s: s[0])[:PER_STEP]]
 
 
-def _candidates(steps, skill: str, pool: dict, allowed) -> tuple[list[list[dict]], int]:
-    """(each step's candidates, how many steps have no fitting video)."""
+def _candidates(steps, skill: str, pool: dict, allowed) -> tuple[list[list[dict]], int, dict | None]:
+    """(each step's candidates, how many steps have no fitting video, the best whole playlist)."""
     matched = [_match(step, skill, pool, allowed) for step in steps]
     fallback = next(({"title": p["title"], "url": f"https://www.youtube.com/playlist?list={p['id']}",
                       "channel": p["channel"]} for p in pool["playlists"] if allowed(p["title"])), None)
-    return [m + [fallback] if fallback else m for m in matched], sum(not m for m in matched)
+    return [m + [fallback] if fallback else m for m in matched], sum(not m for m in matched), fallback
 
 
 async def step_videos(
@@ -183,12 +184,12 @@ async def step_videos(
             await db.commit()
 
     stopped = None
-    candidates = [[] for _ in steps]
+    candidates, playlist = [[] for _ in steps], None
     try:
         if pool is None:
             pool = {**await search(SEARCHES[0], set()), "searches": 1}
             await save()
-        candidates, without = _candidates(steps, skill, pool, allowed)
+        candidates, without, playlist = _candidates(steps, skill, pool, allowed)
         if 2 * without > len(steps) and pool["searches"] < len(SEARCHES):
             more = await search(SEARCHES[1], {p["id"] for p in pool["playlists"]})
             have = {v["id"] for v in pool["videos"]}
@@ -196,8 +197,8 @@ async def step_videos(
                     "videos": pool["videos"] + [v for v in more["videos"] if v["id"] not in have],
                     "searches": 2}
             await save()
-            candidates, _ = _candidates(steps, skill, pool, allowed)
+            candidates, _, playlist = _candidates(steps, skill, pool, allowed)
     except Exception as e:  # noqa: BLE001 - quota or network; the message can hold the API key
         logger.warning("[Videos] search for '%s' stopped: %s", skill, type(e).__name__)
         stopped = e
-    return Found(candidates, stopped)
+    return Found(candidates, stopped, playlist)
