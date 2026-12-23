@@ -38,7 +38,8 @@ async def get_current_user(
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
 
-    if user is None:
+    # A sign-in from before there were versions carries none, which is the first one.
+    if user is None or payload.get("ver", 0) != user.token_version:
         raise credentials_exception
     if not user.is_active:
         raise HTTPException(

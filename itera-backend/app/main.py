@@ -2,7 +2,9 @@ import asyncio
 import logging
 from contextlib import asynccontextmanager, suppress
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from app import jobs
 from app.config import get_settings
@@ -43,6 +45,14 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def without_the_input(request: Request, error: RequestValidationError):
+    """FastAPI's answer repeats what was sent, which here can be a password or a recovery code."""
+    stripped = [{key: value for key, value in e.items() if key != "input"} for e in error.errors()]
+    return await request_validation_exception_handler(request, RequestValidationError(stripped))
+
 
 # Include routers
 app.include_router(auth.router)

@@ -25,6 +25,13 @@ function AccountMenu({ user }) {
       </button>
       {open && (
         <div className="right-0 z-10 mt-1 min-w-40 border border-line bg-surface wide:absolute">
+          <Link
+            to="/account"
+            onClick={() => setOpen(false)}
+            className="flex min-h-11 items-center px-4 text-sm text-ink no-underline hover:bg-tab hover:text-ink"
+          >
+            Account
+          </Link>
           <button type="button" onClick={leave} className="min-h-11 w-full px-4 text-left text-sm text-ink hover:bg-tab">
             Sign out
           </button>
@@ -40,7 +47,7 @@ export default function TopBar({ guide, guideRef, inert }) {
   const { pathname, search } = useLocation()
   const [open, setOpen] = useState(false) // the phone menu
   const toggle = useRef(null)
-  const signingIn = pathname === '/signin' || pathname === '/signup'
+  const signingIn = ['/signin', '/signup', '/forgot'].includes(pathname)
   const next = signingIn ? search : `?next=${encodeURIComponent(pathname + search)}`
 
   useEffect(() => {

@@ -28,10 +28,12 @@ const safeStorage = {
   },
 }
 
-// Both ways in answer with a token and the user.
+// Every way in answers with a token and the user. A recovery code, when there is one, is handed
+// back to the screen and kept nowhere.
 const enter = async (set, path, body) => {
-  const { access_token, user } = await api(path, { method: 'POST', body })
+  const { access_token, user, recovery_code } = await api(path, { method: 'POST', body })
   set({ token: access_token, user })
+  return recovery_code
 }
 
 const useAuthStore = create(
@@ -41,6 +43,9 @@ const useAuthStore = create(
       token: null,
       signIn: (email, password) => enter(set, '/api/v1/auth/login', { email, password }),
       signUp: (email, username, password) => enter(set, '/api/v1/auth/register', { email, username, password }),
+      resetPassword: (email, code, password) => enter(set, '/api/v1/auth/reset', { email, code, password }),
+      // Answers with the sign-in that replaces this one.
+      changePassword: (current_password, password) => enter(set, '/api/v1/auth/password', { current_password, password }),
       signOut: () => set({ user: null, token: null }),
     }),
     {

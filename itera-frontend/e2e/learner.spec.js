@@ -65,6 +65,10 @@ test('a learner starts, recalls a card, looks back and leaves', async ({ page },
   await page.getByLabel('Password').fill(`${name}-Pass1!`)
   await page.getByRole('button', { name: 'Create account' }).click()
 
+  await expect(page.getByRole('heading', { name: 'Save your recovery code' })).toBeVisible()
+  await check(page, 'recovery code')
+  await page.getByRole('button', { name: "I've saved it" }).click()
+
   // Back on the card they were on, with the tick they made before they had an account.
   await expect(page).toHaveURL(/\/step\/1\/recall$/)
   await expect(page.getByRole('button', { name: 'Flip the card' })).toBeVisible()

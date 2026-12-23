@@ -16,6 +16,9 @@ class User(Base):
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
+    recovery_code_hash = Column(String(64), nullable=True)  # None: made before there were codes
+    # A sign-in carries the number it was made with; a new password moves it on.
+    token_version = Column(Integer, nullable=False, default=0, server_default="0")
 
     # v3 profile fields
     full_name = Column(String, nullable=True)
@@ -31,6 +34,10 @@ class User(Base):
 
     # Relationships
     sessions = relationship("Session", back_populates="user", cascade="all, delete-orphan")
+
+    @property
+    def has_recovery_code(self) -> bool:
+        return self.recovery_code_hash is not None
 
     def __repr__(self):
         return f"<User {self.email}>"
