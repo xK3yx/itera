@@ -10,27 +10,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.catalogue import Course, CourseUnit
-from app.models.resource_cache import ResourceCache
 from app.pathways.books import find_books, llm_propose_books
 from app.pathways.drafts import BUDGET_SLACK, PathwayDraft, StepDraft, budget_note, budget_of
 from app.pathways.formal_routes import committed_routes, formal_route_fields, match_formal_route
 from app.pathways.matcher import close_match, normalise_skill
 from app.pathways.practice import committed_platforms, practice_for
-from app.pathways.upsert import upsert
 from app.pathways.verify import verify_many
+from app.pathways.videos import step_videos
 from app.pathways.wikipedia import readings
 from app.services.llm_client import DailyLimitError
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
-from app.services.resource_search import (RULES_VERSION, find_youtube, is_exam_cram, keywords, languages_in, short_query,
-                                          topic_language)
+from app.services.resource_search import LANGUAGES, languages_in, topic_language
 
 logger = logging.getLogger(__name__)
 
 MIN_STEPS, MAX_STEPS = 6, 12
 ATTEMPTS = 2
 FILL_AT_ONCE = 3
-VIDEO_TIMEOUT_S = 5.0  # a video is optional; the first step must appear within 10 s
-VIDEOS_KEPT = 5  # per search, so later steps have one that no earlier step used
 CHOOSE_TIMEOUT_S = 30.0  # no card waits for it; long enough to sit out a per-minute limit
 TASK_MAX = 160
 
@@ -242,29 +238,6 @@ def _catalogue_unit(step_title: str, skill: str, courses, units_by_course):
     return None
 
 
-async def _video(title: str, skill: str, client, db, yt_key: str, lock) -> list[dict]:
-    """YouTube results for a step, cached so a topic only costs quota once."""
-    language = topic_language(title, skill)
-    query = short_query(f"{title} {skill}", language, max_words=6)
-    key = f"{RULES_VERSION}:pathway:{query}"
-    async with lock:
-        cached = (await db.execute(
-            select(ResourceCache.resources).where(ResourceCache.search_query == key)
-        )).scalar_one_or_none()
-    if cached is not None:
-        return cached
-    try:
-        found = await asyncio.wait_for(
-            find_youtube(client, yt_key, query, language, limit=VIDEOS_KEPT, learner=skill), VIDEO_TIMEOUT_S)
-    except Exception as e:  # noqa: BLE001 - quota or network; the message can hold the API key
-        logger.warning("[Generated] YouTube lookup failed for '%s': %s", query, type(e).__name__)
-        return []
-    async with lock:
-        await upsert(db, ResourceCache, [{"search_query": key, "resources": found}], "search_query")
-        await db.commit()
-    return found
-
-
 _CHOOSE = (
     "You choose a video for each step of one study pathway. For each step you are given its number, title and goal, "
     "and candidate videos by title and channel. Pick the one that teaches that step's topic to this learner. Music, "
@@ -306,11 +279,9 @@ async def fill_step(
     units_by_course: dict[str, list[CourseUnit]],
     client: httpx.AsyncClient,
     db: AsyncSession,
-    yt_key: str | None,
     *,
     lock: asyncio.Lock | None = None,
     platforms: list[dict] | None = None,
-    languages: set[str] = frozenset(),
 ) -> StepDraft:
     """Attach verified material to one outlined step."""
     lock = lock or asyncio.Lock()  # the reading lookups run at once and share the session
@@ -324,18 +295,11 @@ async def fill_step(
         resources.append({"kind": "lecture", "title": unit.title, "url": unit.url, "source": course.institution})
         problem_sets = list(unit.problem_sets or [])
     resources += await readings(step.get("reading_titles", []), step["title"], client, db, lock=lock)
-    videos = await _video(step["title"], skill, client, db, yt_key, lock) if yt_key else []
-    videos = [v for v in videos if _fits(v["title"], languages)]
     text = f"{skill_words} {normalise_skill(step['title'])}"
     tags = [tag for p in platforms for tag in p["tags"] if _has_words(text, normalise_skill(tag))]
     practice = practice_for(tags, platforms)
 
-    # Sharing only the skill's name isn't much: a video that also names the step's subject goes first.
-    subject = keywords(step["title"]) - keywords(skill)
-    # Exam cramming stays last, as the search left it.
-    asked = f"{skill} {step['title']}"
-    videos = sorted(videos, key=lambda v: (is_exam_cram(v["title"], asked), -len(subject & keywords(v["title"]))))
-    urls = [r["url"] for r in [*resources, *videos, *problem_sets, *practice]]
+    urls = [r["url"] for r in [*resources, *problem_sets, *practice]]
     alive = await verify_many(urls, client, db, lock=lock)
     async with lock:
         await db.commit()
@@ -346,8 +310,6 @@ async def fill_step(
         title=step["title"], goal=step["goal"], hours=step["hours"], key_points=list(step["key_points"]),
         resources=resources, problem_sets=[s for s in problem_sets if alive[s["url"]]],
         task=step.get("task", ""),
-        videos=[{"kind": "video", "title": v["title"], "url": v["url"], "source": v.get("channel") or "YouTube"}
-                for v in videos if alive[v["url"]]],
     )
 
 
@@ -355,6 +317,11 @@ def _add_task(draft: StepDraft) -> None:
     """The outline's hands-on task, for a step with no problem sets. It is ticked like one."""
     if draft.task and not draft.problem_sets:
         draft.problem_sets = [{"name": draft.task, "task": True}]
+
+
+def video_resources(candidates: list[dict]) -> list[dict]:
+    return [{"kind": "video", "title": v["title"], "url": v["url"], "source": v.get("channel") or "YouTube"}
+            for v in candidates]
 
 
 def _add_video(draft: StepDraft, used: set[str]) -> None:
@@ -384,7 +351,8 @@ async def build_generated(
 ) -> PathwayDraft:
     """Outline, fill steps concurrently, and hand them to on_step in position order.
 
-    The videos are chosen for all steps together once the last is out, then handed to on_videos. When the
+    The videos are searched for meanwhile, chosen for all steps together once the last is out, then handed
+    to on_videos. When the
     outline names one of `offered` instead, the draft is only that course's id, for the caller to build.
     on_step and on_videos run while no other database work does, so they may use the same session.
     """
@@ -394,11 +362,17 @@ async def build_generated(
     lock = lock or asyncio.Lock()
     limit = asyncio.Semaphore(FILL_AT_ONCE)
     languages = _named_languages(request)
+    outlined = [StepDraft(s["title"], s["goal"], s["hours"], list(s["key_points"])) for s in plan["steps"]]
+    search = None
+    if yt_key:
+        language = topic_language(skill) or next((name for name in LANGUAGES if name in languages), None)
+        search = asyncio.create_task(step_videos(skill, language, outlined, client, db, yt_key,
+                                                 allowed=lambda title: _fits(title, languages), lock=lock))
 
     async def fill(step):
         async with limit:
-            return await fill_step(step, skill, courses, units_by_course, client, db, yt_key,
-                                   lock=lock, platforms=platforms, languages=languages)
+            return await fill_step(step, skill, courses, units_by_course, client, db,
+                                   lock=lock, platforms=platforms)
 
     tasks = [asyncio.create_task(fill(step)) for step in plan["steps"]]
     steps, seen = [], set()
@@ -411,11 +385,16 @@ async def build_generated(
             steps.append(draft)
             async with lock:
                 await on_step(position, draft)
+        found = await search if search else None
     finally:
-        for task in tasks:
+        pending = [*tasks, *([search] if search else [])]
+        for task in pending:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*pending, return_exceptions=True)
 
+    if found:
+        for draft, candidates in zip(steps, found.candidates):
+            draft.videos = video_resources(candidates)
     await _choose_videos(steps, languages)
     watched: set[str] = set()
     for draft in steps:

@@ -6,9 +6,8 @@ page. Nothing is guessed. YouTube results are filtered (English only, on topic,
 no clashing programming language) and then ranked, preferring well-known
 educational channels and real courses over short clips.
 
-Quota: each YouTube search costs 100 units no matter how many results it
-returns, so we ask for 10 and filter ourselves. The detail lookups
-(playlists.list / videos.list) cost 1 unit for the whole batch.
+Quota: YouTube allows about 100 searches a day. The other lookups cost 1 unit
+a call from a separate allowance of 10,000.
 """
 from __future__ import annotations
 
@@ -271,6 +270,20 @@ def select(candidates: list[dict], query: str, language: str | None, limit: int,
 
 # ---------- YouTube API ----------
 
+class QuotaError(RuntimeError):
+    """A day's allowance is used up. It comes back at midnight Pacific time."""
+
+
+def read(response: httpx.Response, what: str) -> dict:
+    """The reply's body, or the error it stands for. The message never holds the address, which has the key."""
+    if response.status_code == 200:
+        return response.json()
+    message = f"YouTube {what} returned {response.status_code}"
+    if response.status_code in (403, 429) and ("quotaExceeded" in response.text or "per day" in response.text):
+        raise QuotaError(message)
+    raise RuntimeError(message)
+
+
 async def _yt_search(client: httpx.AsyncClient, key: str, q: str, kind: str, **extra) -> list[dict]:
     params = {
         "part": "snippet", "q": q, "type": kind, "maxResults": 10,
@@ -282,10 +295,8 @@ async def _yt_search(client: httpx.AsyncClient, key: str, q: str, kind: str, **e
         if resp.status_code != 429 or wait is None or "per day" in resp.text:
             break
         await asyncio.sleep(wait)
-    if resp.status_code != 200:
-        raise RuntimeError(f"YouTube search returned {resp.status_code}")
     out = []
-    for item in resp.json().get("items", []):
+    for item in read(resp, "search").get("items", []):
         sn = item.get("snippet", {})
         item_id = item.get("id", {})
         out.append({

@@ -6,7 +6,9 @@ import pytest
 
 from app.models.catalogue import Course, CourseUnit
 from app.pathways import books, generated, wikipedia
+from app.pathways.videos import Found
 from app.pathways.generated import OutlineError, build_generated, fill_step, outline
+from tests.test_videos import COURSE, YouTube
 
 pytestmark = pytest.mark.asyncio
 
@@ -175,7 +177,7 @@ def _wiki(results, asked=None, dead=()):
 
 async def _fill(db, step, client, skill="watercolour painting"):
     async with client:
-        return await fill_step(step, skill, [], {}, client, db, None, platforms=PLATFORMS)
+        return await fill_step(step, skill, [], {}, client, db, platforms=PLATFORMS)
 
 
 WATERCOLOUR = "https://en.wikipedia.org/wiki/Watercolor_painting"
@@ -356,34 +358,40 @@ async def test_the_prompt_asks_for_titles_not_links(llm):
     assert "reading_titles" in prompt and "reading_links" not in prompt and "https://" not in prompt
 
 
-async def test_a_youtube_error_still_builds_the_step(db_session, monkeypatch):
-    async def quota(*args, **kwargs):
-        raise RuntimeError("YouTube search returned 403")
+async def test_a_youtube_error_still_builds_every_step(db_session, llm):
+    llm(_outline())
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: httpx.Response(403 if "googleapis" in r.url.host else 200)))
 
-    monkeypatch.setattr(generated, "find_youtube", quota)
-    async with _client() as client:
-        draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
-                                platforms=PLATFORMS)
-    assert draft.title == "Washes" and draft.resources == []
+    async def on_step(position, step):
+        pass
+
+    async with client:
+        draft = await build_generated("watercolour", {"text": "watercolour"}, [], {}, client, db_session, "key",
+                                      on_step, platforms=[])
+    assert len(draft.steps) == 6 and _shown(draft) == [[]] * 6
 
 
-async def test_one_video_is_added_and_cached(db_session, monkeypatch):
-    searches = []
+async def test_a_build_makes_one_search_and_fetches_no_youtube_page(db_session, llm):
+    titles = ["Hash Tables", "Sorting", "Linked Lists", "Binary Search Trees", "Introduction", "Merge Sort"]
+    llm(_outline(titles))
+    youtube, pages = YouTube(COURSE), []
 
-    async def find(client, key, query, language, limit, learner):
-        searches.append(query)
-        assert (limit, learner) == (5, "watercolour")
-        return [{"title": "Washes course", "url": "https://www.youtube.com/watch?v=abc", "channel": "Art"},
-                {"title": "Second", "url": "https://www.youtube.com/watch?v=def", "channel": "Art"}]
+    def handler(request):
+        if request.url.host == "www.googleapis.com":
+            return youtube.handle(request)
+        pages.append(request.url.host)
+        return httpx.Response(200, json={})
 
-    monkeypatch.setattr(generated, "find_youtube", find)
-    async with _client() as client:
-        for _ in range(2):
-            draft = await fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key",
-                                    platforms=PLATFORMS)
-    assert [v["title"] for v in draft.videos] == ["Washes course", "Second"]
-    assert draft.resources == []  # which one the step shows depends on the steps before it
-    assert len(searches) == 1 and "watercolour" in searches[0]
+    async def on_step(position, step):
+        pass
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        draft = await build_generated("data structures and algorithms", {"text": "data structures and algorithms"},
+                                      [], {}, client, db_session, "key", on_step, platforms=[])
+    assert youtube.count("search") == 1
+    assert "www.youtube.com" not in pages
+    assert _shown(draft)[0] == ["Hash Tables explained"]
 
 
 async def test_a_matching_catalogue_unit_supplies_its_material(db_session):
@@ -392,7 +400,7 @@ async def test_a_matching_catalogue_unit_supplies_its_material(db_session):
                       problem_sets=[{"name": "Lines", "url": "https://c.example/lines"}])
     async with _client() as client:
         draft = await fill_step(_step("File I/O"), "python scripting", [course], {"cs50p": [unit]}, client,
-                                db_session, None, platforms=[])
+                                db_session, platforms=[])
     assert draft.resources == [{"kind": "lecture", "title": "File I/O", "url": "https://c.example/io",
                                 "source": "Harvard"}]
     assert draft.problem_sets == unit.problem_sets
@@ -456,18 +464,6 @@ async def test_the_language_rule_is_there_when_one_is_named(llm):
     assert "only programming languages the learner named" in fake.text().lower()
 
 
-async def test_a_slow_video_lookup_does_not_hold_the_step(db_session, monkeypatch):
-    async def slow(*args, **kwargs):
-        await asyncio.sleep(5)
-
-    monkeypatch.setattr(generated, "find_youtube", slow)
-    monkeypatch.setattr(generated, "VIDEO_TIMEOUT_S", 0.05)
-    async with _client() as client:
-        draft = await asyncio.wait_for(
-            fill_step(_step("Washes"), "watercolour", [], {}, client, db_session, "key", platforms=PLATFORMS), 2)
-    assert draft.resources == []
-
-
 @pytest.mark.parametrize("contact, expected", [
     (None, "https://github.com/xK3yx/itera"),
     ("ops@school.example", "ops@school.example"),
@@ -495,8 +491,10 @@ async def test_the_contact_can_be_set_in_env(tmp_path, monkeypatch):
 
 
 def _videos(*ids):
-    async def find(client, key, query, language, **kwargs):
-        return [{"title": i, "url": f"https://www.youtube.com/watch?v={i}", "channel": i} for i in ids]
+    """Every step gets these candidates, those the learner can use."""
+    async def find(skill, language, steps, client, db, key, *, allowed, lock):
+        found = [{"title": i, "url": f"https://www.youtube.com/watch?v={i}", "channel": i} for i in ids if allowed(i)]
+        return Found([list(found) for _ in steps])
 
     return find
 
@@ -505,17 +503,52 @@ def _shown(draft):
     return [[r["title"] for r in s.resources if r["kind"] == "video"] for s in draft.steps]
 
 
-@pytest.mark.parametrize("found, dead, expected", [
-    (("a", "b", "c"), (), [["a"], ["b"], ["c"], ["a"], ["a"], ["a"]]),
-    (("a", "b"), ("a",), [["b"]] * 6),
-    ((), (), [[]] * 6),
+@pytest.mark.parametrize("found, expected", [
+    (("a", "b", "c"), [["a"], ["b"], ["c"], ["a"], ["a"], ["a"]]),
+    (("b",), [["b"]] * 6),
+    ((), [[]] * 6),
 ])
-async def test_each_step_gets_the_best_video_not_yet_used(db_session, llm, monkeypatch, found, dead, expected):
+async def test_each_step_gets_the_best_video_not_yet_used(db_session, llm, monkeypatch, found, expected):
     llm(_outline())
-    monkeypatch.setattr(generated, "find_youtube", _videos(*found))
-    dead = [f"https://www.youtube.com/watch?v={i}" for i in dead]
-    draft, _ = await _build(db_session, {"text": "watercolour"}, dead=dead, yt_key="key")
+    monkeypatch.setattr(generated, "step_videos", _videos(*found))
+    draft, _ = await _build(db_session, {"text": "watercolour"}, yt_key="key")
     assert _shown(draft) == expected
+
+
+async def test_no_card_waits_for_the_search(db_session, llm, monkeypatch):
+    llm(_outline())
+    released, handed = asyncio.Event(), []
+
+    async def slow(skill, language, steps, client, db, key, *, allowed, lock):
+        await released.wait()
+        return Found([[] for _ in steps])
+
+    async def on_step(position, step):
+        handed.append(position)
+        if position == 6:
+            released.set()
+
+    monkeypatch.setattr(generated, "step_videos", slow)
+    _, _ = await asyncio.wait_for(_build(db_session, {"text": "watercolour"}, yt_key="key", on_step=on_step), 2)
+    assert handed == [1, 2, 3, 4, 5, 6]
+
+
+@pytest.mark.parametrize("request_data, language", [
+    ({"text": "data structures", "background": "I know basic Python"}, "python"),
+    ({"text": "data structures"}, None),
+])
+async def test_the_search_is_for_the_skill_and_the_learners_language(db_session, llm, monkeypatch, request_data,
+                                                                     language):
+    llm(_outline())
+    asked = []
+
+    async def find(skill, lang, steps, client, db, key, **kwargs):
+        asked.append((skill, lang, len(steps)))
+        return Found([[] for _ in steps])
+
+    monkeypatch.setattr(generated, "step_videos", find)
+    await _build(db_session, request_data, yt_key="key")
+    assert asked == [("data structures", language, 6)]
 
 
 async def test_the_plan_respects_the_learners_equipment(llm):
@@ -601,19 +634,6 @@ async def test_the_prompt_asks_for_a_safe_task_with_what_they_have(llm):
     assert "unsafe" in prompt and "observation" in prompt
 
 
-async def test_a_video_about_the_step_is_preferred_to_one_that_only_names_the_skill(db_session, monkeypatch):
-    async def find(client, key, query, language, **kwargs):
-        titles = ["Chinese painting for beginners", "Watercolour landscapes step by step", "Watercolour painting"]
-        return [{"title": t, "url": f"https://www.youtube.com/watch?v={n}", "channel": t} for n, t in enumerate(titles)]
-
-    monkeypatch.setattr(generated, "find_youtube", find)
-    async with _client() as client:
-        draft = await fill_step(_step("Landscape Foundations"), "watercolour painting", [], {}, client, db_session,
-                                "key", platforms=PLATFORMS)
-    assert [v["title"] for v in draft.videos] == [
-        "Watercolour landscapes step by step", "Chinese painting for beginners", "Watercolour painting"]
-
-
 @pytest.mark.parametrize("skill", ["nursing", "become a doctor", "electrician", "physiotherapy", "house wiring", "mechanical engineering"])
 async def test_a_skill_with_a_gated_formal_route_only_gets_paper_tasks(llm, skill):
     fake = llm(_outline())
@@ -633,17 +653,6 @@ async def test_other_skills_keep_hands_on_tasks(llm, skill):
     assert "do at home with what they have" in prompt and "simulated" not in prompt
 
 
-async def test_exam_cramming_stays_last_even_when_it_names_the_step(db_session, monkeypatch):
-    async def find(client, key, query, language, **kwargs):
-        titles = ["Python Tutorial for Beginners", "Python Loops One Shot Revision"]
-        return [{"title": t, "url": f"https://www.youtube.com/watch?v={n}", "channel": t} for n, t in enumerate(titles)]
-
-    monkeypatch.setattr(generated, "find_youtube", find)
-    async with _client() as client:
-        draft = await fill_step(_step("Loops"), "python", [], {}, client, db_session, "key", platforms=PLATFORMS)
-    assert [v["title"] for v in draft.videos] == ["Python Tutorial for Beginners", "Python Loops One Shot Revision"]
-
-
 MIXED = ["Big O in Java", "DSA using C++ full course", "Big O in Python", "Big O for everyone", "Trees in C and Python"]
 
 
@@ -654,7 +663,7 @@ MIXED = ["Big O in Java", "DSA using C++ full course", "Big O in Python", "Big O
 ])
 async def test_videos_and_books_in_only_another_language_are_dropped(db_session, llm, monkeypatch, request_data):
     llm(_outline())
-    monkeypatch.setattr(generated, "find_youtube", _videos(*MIXED))
+    monkeypatch.setattr(generated, "step_videos", _videos(*MIXED))
 
     async def find(skill, readings, client, db, propose, **kwargs):
         return [{"work_key": t, "title": t} for t in MIXED]
@@ -668,7 +677,7 @@ async def test_videos_and_books_in_only_another_language_are_dropped(db_session,
 
 async def test_with_no_language_named_nothing_is_dropped(db_session, llm, monkeypatch):
     llm(_outline())
-    monkeypatch.setattr(generated, "find_youtube", _videos(*MIXED))
+    monkeypatch.setattr(generated, "step_videos", _videos(*MIXED))
     draft, _ = await _build(db_session, {"text": "algorithms", "background": "I can cook"}, yt_key="key")
     assert len(draft.steps[0].videos) == len(MIXED)
 
@@ -695,7 +704,7 @@ def _chooser(monkeypatch, reply, outline_reply=None):
 
 async def test_one_request_chooses_every_video_after_the_cards(db_session, monkeypatch):
     asked = _chooser(monkeypatch, {"videos": {"1": 2, "2": 0, "3": 7, "4": "1", "5": True}})
-    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b", "c"))
+    monkeypatch.setattr(generated, "step_videos", _videos("a", "b", "c"))
     at_hand_over, handed_videos = [], []
 
     async def on_step(position, step):
@@ -719,7 +728,7 @@ async def test_one_request_chooses_every_video_after_the_cards(db_session, monke
 
 async def test_the_choice_is_told_the_learners_language(db_session, monkeypatch):
     asked = _chooser(monkeypatch, {"videos": {}})
-    monkeypatch.setattr(generated, "find_youtube", _videos("a"))
+    monkeypatch.setattr(generated, "step_videos", _videos("a"))
     await _build(db_session, {"text": "data structures", "background": "I know Python"}, yt_key="key")
     assert "programming language: python" in asked[0][0]
 
@@ -735,19 +744,16 @@ async def test_a_failed_choice_uses_the_ranking_for_every_step(db_session, monke
 
         monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", slow)
         monkeypatch.setattr(generated, "CHOOSE_TIMEOUT_S", 0.05)
-    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
+    monkeypatch.setattr(generated, "step_videos", _videos("a", "b"))
     draft, _ = await asyncio.wait_for(_build(db_session, {"text": "watercolour"}, yt_key="key"), 3)
     assert _shown(draft) == [["a"], ["b"], ["a"], ["a"], ["a"], ["a"]]
 
 
-async def test_a_dead_video_is_not_offered_and_no_results_ask_nothing(db_session, monkeypatch):
+async def test_no_candidates_ask_nothing(db_session, monkeypatch):
     asked = _chooser(monkeypatch, {"videos": {}})
-    monkeypatch.setattr(generated, "find_youtube", _videos("a", "b"))
-    await _build(db_session, {"text": "watercolour"}, dead=["https://www.youtube.com/watch?v=a"], yt_key="key")
-    assert "1. b" in asked[0][0] and "(channel: a)" not in asked[0][0]
-    monkeypatch.setattr(generated, "find_youtube", _videos())
+    monkeypatch.setattr(generated, "step_videos", _videos())
     await _build(db_session, {"text": "glazing"}, yt_key="key")
-    assert len(asked) == 1
+    assert asked == []
 
 
 async def test_the_outline_may_name_a_course_that_teaches_exactly_this(llm):

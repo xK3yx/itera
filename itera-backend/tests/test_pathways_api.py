@@ -20,6 +20,7 @@ from app.models.pathway import Pathway, PathwayStep
 from app.models.progress import RecallEntry, ReviewCard
 from app.models.user import User
 from app.pathways import books, generated, service
+from app.pathways.videos import Found
 from app.services import llm_tracker
 from app.services.llm_client import DailyLimitError
 from tests.conftest import register
@@ -367,14 +368,15 @@ async def test_an_ai_written_pathway_needs_three_requests(env, monkeypatch):
         asked.append(kind)
         return json.dumps(replies[kind]), "model", "groq"
 
-    async def videos(client, key, query, language, **kwargs):
-        return [{"title": t, "url": f"https://www.youtube.com/watch?v={t}", "channel": "c"} for t in ("a", "b")]
+    async def videos(skill, language, steps, client, db, key, **kwargs):
+        found = [{"title": t, "url": f"https://www.youtube.com/watch?v={t}", "channel": "c"} for t in ("a", "b")]
+        return Found([list(found) for _ in steps])
 
     monkeypatch.setitem(llm_tracker._PROVIDER_CALLS, "groq", provider)
     monkeypatch.setitem(llm_tracker._PROVIDER_CALLS, "ollama", provider)
     monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", llm_tracker.tracked_llm_call_with_json_retry)
     monkeypatch.setattr(generated, "llm_propose_books", books.llm_propose_books)
-    monkeypatch.setattr(generated, "find_youtube", videos)
+    monkeypatch.setattr(generated, "step_videos", videos)
     monkeypatch.setattr(get_settings(), "youtube_api_key", "key")
     pid = await _built(env, "watercolour painting")
     assert asked == list(replies)
