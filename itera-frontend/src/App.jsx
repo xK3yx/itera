@@ -2,6 +2,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect } from 'react'
 import { Link, Route, Routes, useMatch } from 'react-router-dom'
+import ForgotPage from './features/auth/ForgotPage'
 import SignInPage from './features/auth/SignInPage'
 import SignUpPage from './features/auth/SignUpPage'
 import MyPathwaysPage from './features/pathway/MyPathwaysPage'
@@ -17,6 +18,7 @@ const RecallPage = lazy(() => import('./features/recall/RecallPage'))
 const ReviewPage = lazy(() => import('./features/recall/ReviewPage'))
 const JournalPage = lazy(() => import('./features/journal/JournalPage'))
 const PrintPage = lazy(() => import('./features/print/PrintPage'))
+const AccountPage = lazy(() => import('./features/account/AccountPage'))
 
 function NotHere() {
   useTitle('Not here')
@@ -36,7 +38,8 @@ function useForgetOnSignOut() {
   useEffect(
     () =>
       useAuthStore.subscribe((state, previous) => {
-        if (previous.token && state.token !== previous.token) queryClient.clear()
+        // A changed password brings the same learner a new token: nothing to forget then.
+        if (previous.token && (!state.token || state.user?.id !== previous.user?.id)) queryClient.clear()
       }),
     [queryClient],
   )
@@ -69,6 +72,8 @@ export default function App() {
         <Routes>
           <Route path="/signin" element={<SignInPage />} />
           <Route path="/signup" element={<SignUpPage />} />
+          <Route path="/forgot" element={<ForgotPage />} />
+          <Route path="/account" element={<AccountPage />} />
           <Route path="/" element={<StartPage />} />
           <Route path="/p/:pid" element={<PathwayPage />} />
           <Route path="/p/:pid/step/:n" element={<PathwayPage />} />

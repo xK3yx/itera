@@ -6,7 +6,7 @@ const UNREACHABLE = "Can't reach Itera. Check that it's running, then try again.
 // A hosted copy isn't the reader's to start.
 const UNREACHABLE_HOSTED = "Can't reach Itera. Try again in a minute."
 const unreachableMessage = () => (apiBase() ? UNREACHABLE_HOSTED : UNREACHABLE)
-const SIGN_IN_PATHS = ['/api/v1/auth/login', '/api/v1/auth/register']
+const SIGN_IN_PATHS = ['/api/v1/auth/login', '/api/v1/auth/register', '/api/v1/auth/reset']
 
 export class ApiError extends Error {
   constructor(status, message) {
@@ -49,6 +49,8 @@ export async function request(path, { method = 'GET', body, signal } = {}) {
   const detail = detailMessage((await response.json().catch(() => null))?.detail)
   const { status } = response
   if (status === 401 && !SIGN_IN_PATHS.includes(path)) {
+    // Another tab may have changed the password and been given a new sign-in: take that one up.
+    if (token) await useAuthStore.persist.rehydrate()
     // Only if nobody has signed in again since this request left.
     if (token && useAuthStore.getState().token === token) useAuthStore.getState().signOut()
     throw new ApiError(status, 'Your sign-in ended. Sign in again.')

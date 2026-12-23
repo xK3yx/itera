@@ -8,10 +8,13 @@ import Notice from '../../ui/Notice'
 import Panel from '../../ui/Panel'
 import { claimLocal } from './claim'
 import { isRecall, safeNext } from './next'
+import RecoveryCode from './RecoveryCode'
 
-// The two sign-in pages are one form with different fields.
-export default function AuthForm({ title, fields, action, submit, busyLabel, other, forRecall, note }) {
-  useTitle(title)
+// The sign-in pages are one form with different fields. An action that answers with a recovery code
+// has it shown, and saved, before going on.
+export default function AuthForm({ title, intro, fields, action, submit, busyLabel, other, help, forRecall, note, replaced }) {
+  const [saving, setSaving] = useState(null) // { code, claimed }
+  useTitle(saving ? 'Save your recovery code' : title)
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
   const navigate = useNavigate()
@@ -21,20 +24,43 @@ export default function AuthForm({ title, fields, action, submit, busyLabel, oth
   const [busy, setBusy] = useState(false)
   const id = useId()
 
+  const goOn = async (claimed) => {
+    await claimed
+    queryClient.resetQueries() // what was fetched signed out no longer holds
+    navigate(next, { replace: true })
+  }
+
   const onSubmit = async (event) => {
     event.preventDefault()
     setError(null)
     setBusy(true)
+    let code
     try {
-      await action(values)
+      code = await action(values)
     } catch (failure) {
       setError(failure.message)
       setBusy(false)
       return
     }
-    await claimLocal()
-    queryClient.resetQueries() // what was fetched signed out no longer holds
-    navigate(next, { replace: true })
+    const claimed = claimLocal() // at once, so leaving from the code screen loses nothing
+    if (!code) return goOn(claimed)
+    setBusy(false)
+    setSaving({ code, claimed })
+  }
+
+  if (saving) {
+    return (
+      <RecoveryCode
+        code={saving.code}
+        email={values.email}
+        replaced={replaced}
+        busy={busy}
+        onSaved={() => {
+          setBusy(true)
+          goOn(saving.claimed)
+        }}
+      />
+    )
   }
 
   return (
@@ -45,6 +71,7 @@ export default function AuthForm({ title, fields, action, submit, busyLabel, oth
       {isRecall(next) && (
         <p className="mt-2 text-muted">{forRecall} to save what you recall. Your pathway comes with you.</p>
       )}
+      {intro && <p className="mt-2">{intro}</p>}
       <Panel className="mt-5">
         <form
           aria-labelledby={`${id}-title`}
@@ -72,6 +99,11 @@ export default function AuthForm({ title, fields, action, submit, busyLabel, oth
           </Button>
         </form>
       </Panel>
+      {help && (
+        <p className="mt-4">
+          <Link to={`${help.to}?next=${encodeURIComponent(next)}`}>{help.label}</Link>
+        </p>
+      )}
       {note && <p className="mt-3 text-[0.8125rem] text-muted">{note}</p>}
       <p className="mt-4">
         {other.question}{' '}

@@ -16,6 +16,7 @@ export default function SignInPage() {
       action={({ email, password }) => signIn(email, password)}
       submit="Sign in"
       busyLabel="Signing in…"
+      help={{ label: 'Forgot your password?', to: '/forgot' }}
       other={{ question: 'New here?', label: 'Create an account', to: '/signup' }}
     />
   )

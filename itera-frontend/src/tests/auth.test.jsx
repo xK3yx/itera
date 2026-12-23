@@ -6,6 +6,7 @@ import { fakeApi, json } from './fakeApi'
 import { renderApp } from './render'
 
 const session = json({ access_token: 'tok', token_type: 'bearer', user: { username: 'amina' } }, 201)
+const signedUp = json({ ...(await session.clone().json()), recovery_code: 'ABCDE-FGHJK-MNPQR-STVWX' }, 201)
 const stored = [
   { id: 'one', title: 'Python', created_at: '2026-12-20T10:00:00Z' },
   { id: 'two', title: 'Music theory', created_at: '2026-12-19T10:00:00Z' },
@@ -32,12 +33,13 @@ describe('signing up', () => {
     write('itera-pathways', stored)
     write('itera-checks', { two: { s1: [0, 2] } })
     const server = fakeApi({
-      'POST /api/v1/auth/register': session,
+      'POST /api/v1/auth/register': signedUp,
       'POST /api/pathways/claim': json({ claimed: ['one', 'two'] }),
       'POST /api/progress/pathways/two/checks/import': json({ steps: {} }),
     })
     const { user, location } = renderApp('/signup?next=%2Fp%2Ftwo')
     await signUp(user)
+    await user.click(await screen.findByRole('button', { name: "I've saved it" }))
 
     await waitFor(() => expect(location.pathname).toBe('/p/two'))
     expect(server.of('POST', '/api/pathways/claim')[0].body).toEqual({ ids: ['one', 'two'] })
@@ -175,7 +177,8 @@ describe('the password rule', () => {
     fakeApi()
     const view = renderApp('/signup')
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(
-      "At least 8 characters, at most 72 bytes. Itera can't reset passwords, so keep yours somewhere safe.")
+      
+      'At least 8 characters, at most 72 bytes. If you forget it, the recovery code you get next lets you set a new one.')
     view.unmount()
     renderApp('/signin')
     expect(screen.getByLabelText('Password')).not.toHaveAccessibleDescription()

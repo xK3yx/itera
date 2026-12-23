@@ -1,6 +1,7 @@
 import { apiBase } from '../../lib/wake'
 import useAuthStore from '../../store/authStore'
 import AuthForm from './AuthForm'
+import { PASSWORD_RULE } from './rules'
 
 const FIELDS = [
   { name: 'email', label: 'Email', type: 'email', autoComplete: 'email' },
@@ -12,8 +13,8 @@ const FIELDS = [
     autoComplete: 'new-password',
     hint: (
       <>
-        At least 8 characters, at most 72 bytes.{' '}
-        <span className="block">Itera can't reset passwords, so keep yours somewhere safe.</span>
+        {PASSWORD_RULE}{' '}
+        <span className="block">If you forget it, the recovery code you get next lets you set a new one.</span>
       </>
     ),
   },
