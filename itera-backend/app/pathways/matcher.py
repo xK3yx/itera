@@ -159,8 +159,10 @@ async def match_course(
     def fitting(candidates):
         return [c for c in candidates if _fits(c, background, by_id)] or candidates
 
+    # "Learning Chinese" asks for Chinese. Only as an exact name: "learning disabilities" is its own subject.
+    asked = {skill, skill.removeprefix("learning ")}
     stages = (
-        ("exact", lambda c: skill in names(c.tags)),
+        ("exact", lambda c: bool(asked & set(names(c.tags)))),
         ("alias", lambda c: skill in names(c.aliases)),
         ("fuzzy", lambda c: any(close_match(skill, n) for n in names([c.title, *(c.tags or []), *(c.aliases or [])]))),
     )

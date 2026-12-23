@@ -247,3 +247,23 @@ async def test_the_model_is_still_offered_it_for_other_accounting_requests():
 
     result = await match_course("reading a balance sheet and financial accounts", None, _committed(), keen)
     assert (result.course_id, result.method) == ("mit-15.501", "llm")
+
+
+def _catalogue():
+    return [_course(c.id, c.title, c.level.value if hasattr(c.level, "value") else c.level, c.priority,
+                    c.tags, c.aliases, c.prerequisites) for c in load_catalogue(CATALOGUE_PATH).courses]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["Learning Chinese", "learn Chinese", "Chinese", "I want to learn Chinese"])
+async def test_chinese_matches_the_mit_course_without_the_model(text):
+    result, _, _ = await matcher.match_request(text, None, _catalogue(), None)
+    assert (result.course_id, result.method) == ("mit-res21g-003", "exact")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("text", ["Chinese cooking", "Chinese history", "learning Chinese history",
+                                  "learning disabilities"])
+async def test_other_chinese_subjects_do_not(text):
+    result, _, _ = await matcher.match_request(text, None, _catalogue(), None)
+    assert result.course_id != "mit-res21g-003"
