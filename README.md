@@ -100,6 +100,8 @@ Keep your keys private. `.env` is never committed to Git. After changing it, run
 
 ## Hosting it for others
 
+To put a copy on the web for free, on Neon, Render and Vercel, follow [DEPLOY.md](DEPLOY.md). The rest of this section is for sharing a copy you run yourself with docker compose.
+
 At home there are no daily limits: you use your own keys. If other people will use your copy, set these in `.env` and run `docker compose up -d` again:
 
 ```

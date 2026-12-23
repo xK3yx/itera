@@ -86,3 +86,29 @@ async def test_a_made_up_header_gives_no_fresh_limit(env, limits, monkeypatch): 
         return res.status_code
 
     assert [await make(f"6.6.6.{n}") for n in range(3)] == [201, 201, 429]
+
+
+def _from_edge(value, forwarded="198.51.100.1", name=b"cf-connecting-ip"):
+    return Request({"type": "http", "client": ("10.0.0.9", 5000),
+                    "headers": [(name, value.encode()), (b"x-forwarded-for", forwarded.encode())]})
+
+
+@pytest.mark.parametrize("value, counted_as", [
+    ("203.0.113.7", "203.0.113.7"),
+    (" 203.0.113.7 ", "203.0.113.7"),
+    ("2001:db8:1:2::1", "2001:db8:1:2::/64"),   # the IPv6 rule applies here too
+    ("::ffff:203.0.113.7", "203.0.113.7"),
+    ("not-an-address", "198.51.100.1"),         # no usable value: PROXY_HOPS as before
+    ("203.0.113.7, 6.6.6.6", "198.51.100.1"),
+    ("", "198.51.100.1"),
+])
+def test_the_configured_header_names_the_visitor(monkeypatch, value, counted_as):
+    monkeypatch.setattr(get_settings(), "client_ip_header", "CF-Connecting-IP")
+    monkeypatch.setattr(get_settings(), "proxy_hops", 1)
+    assert client_address(_from_edge(value)) == counted_as
+
+
+def test_no_header_is_believed_unless_one_is_configured(monkeypatch):
+    monkeypatch.setattr(get_settings(), "proxy_hops", 0)
+    assert Settings.model_fields["client_ip_header"].default == ""
+    assert client_address(_from_edge("203.0.113.7")) == "10.0.0.9"

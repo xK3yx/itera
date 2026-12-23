@@ -212,3 +212,30 @@ async def test_a_hands_on_task_survives_the_link_sweep(db_session):
 
     step = await _step(db_session)
     assert step.resources == [] and step.problem_sets == [task]
+
+
+async def test_the_sweep_keeps_what_it_checked_when_it_is_cut_off(db_session):
+    """A host that sleeps restarts the process mid-sweep: the next one must not begin from zero."""
+    links = [_resource("video", f"https://x.example/{n:03}") for n in range(120)]
+    db_session.add(_pathway("p1", steps=[PathwayStep(position=1, title="t", goal="g", hours=1, resources=links)]))
+    await db_session.commit()
+    asked = []
+
+    def handler(request):
+        if len(asked) == 110:
+            raise RuntimeError("the server went to sleep")
+        asked.append(str(request.url))
+        return httpx.Response(200)
+
+    async with _client(handler) as client:
+        with pytest.raises(RuntimeError):
+            await jobs.sweep_links(db_session, client)
+    await db_session.rollback()  # whatever was not committed is gone, as after a restart
+    saved = (await db_session.execute(select(func.count()).select_from(LinkCheck))).scalar()
+    assert saved == 100
+
+    again = []
+    async with _client(lambda r: again.append(str(r.url)) or httpx.Response(200)) as client:
+        checked = await jobs.sweep_links(db_session, client)
+    assert checked == len(again)
+    assert set(again).isdisjoint(asked[:50])

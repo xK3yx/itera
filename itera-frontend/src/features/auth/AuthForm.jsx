@@ -10,7 +10,7 @@ import { claimLocal } from './claim'
 import { isRecall, safeNext } from './next'
 
 // The two sign-in pages are one form with different fields.
-export default function AuthForm({ title, fields, action, submit, busyLabel, other, forRecall }) {
+export default function AuthForm({ title, fields, action, submit, busyLabel, other, forRecall, note }) {
   useTitle(title)
   const [params] = useSearchParams()
   const next = safeNext(params.get('next'))
@@ -72,6 +72,7 @@ export default function AuthForm({ title, fields, action, submit, busyLabel, oth
           </Button>
         </form>
       </Panel>
+      {note && <p className="mt-3 text-[0.8125rem] text-muted">{note}</p>}
       <p className="mt-4">
         {other.question}{' '}
         <Link to={`${other.to}?next=${encodeURIComponent(next)}`}>{other.label}</Link>

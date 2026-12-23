@@ -1,5 +1,5 @@
 """Whose request this is, as a network address."""
-from ipaddress import IPv6Address, IPv6Network
+from ipaddress import IPv6Address, IPv6Network, ip_address
 
 from fastapi import Request
 
@@ -20,6 +20,19 @@ def client_address(request: Request) -> str:
 
 
 def _address(request: Request) -> str:
+    """The CLIENT_IP_HEADER's address when one is configured and it holds one; else by PROXY_HOPS."""
+    header = get_settings().client_ip_header
+    if header:
+        value = request.headers.get(header, "").strip()
+        try:
+            ip_address(value)
+            return value
+        except ValueError:
+            pass
+    return _forwarded(request)
+
+
+def _forwarded(request: Request) -> str:
     """With PROXY_HOPS trusted proxies, the address that many places from the right of X-Forwarded-For:
     each proxy adds one there, and anything further left came from the visitor."""
     hops = get_settings().proxy_hops

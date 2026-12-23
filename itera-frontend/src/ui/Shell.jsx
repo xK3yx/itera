@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useGuideTarget } from '../hooks/useGuideTarget'
 import { useMediaQuery, WIDE } from '../lib/media'
 import TopBar from './TopBar'
+import WakeNotice from './WakeNotice'
 
 const GuidePanel = lazy(() => import('../features/guide/GuidePanel'))
 
@@ -50,6 +51,7 @@ export default function Shell({ children }) {
       >
         {children}
       </main>
+      <WakeNotice />
       {target && keptFor === target.pid && (
         <Suspense fallback={null}>
           <GuidePanel key={target.pid} pid={target.pid} step={target.step} open={open} onClose={() => setOpenFor(null)} />

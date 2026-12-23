@@ -1,0 +1,31 @@
+# Render Blueprint for the free API. Setup steps: DEPLOY.md.
+# Values marked `sync: false` are typed into the Render dashboard and never stored here.
+services:
+  - type: web
+    name: itera-api
+    runtime: docker
+    plan: free
+    # Keep the Neon database in the same region. A region cannot be changed later.
+    region: singapore
+    dockerfilePath: ./itera-backend/Dockerfile
+    dockerContext: ./itera-backend
+    healthCheckPath: /health
+    envVars:
+      - key: SECRET_KEY
+        generateValue: true
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: YOUTUBE_API_KEY
+        sync: false
+      # The Vercel address of the site; it is the only site allowed to call the API.
+      - key: CORS_ORIGINS
+        sync: false
+      - key: USAGE_LIMITS
+        value: "true"
+      # Render sits behind Cloudflare, which sets this header itself.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP

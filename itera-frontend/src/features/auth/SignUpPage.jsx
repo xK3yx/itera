@@ -1,3 +1,4 @@
+import { apiBase } from '../../lib/wake'
 import useAuthStore from '../../store/authStore'
 import AuthForm from './AuthForm'
 
@@ -18,6 +19,9 @@ const FIELDS = [
   },
 ]
 
+const HOSTED_NOTE =
+  'This is a free hosted copy. Your account, pathways and notes are stored online, and text you send to the AI goes to Groq.'
+
 export default function SignUpPage() {
   const signUp = useAuthStore((s) => s.signUp)
   return (
@@ -28,6 +32,7 @@ export default function SignUpPage() {
       action={({ email, username, password }) => signUp(email, username, password)}
       submit="Create account"
       busyLabel="Creating your account…"
+      note={apiBase() ? HOSTED_NOTE : null}
       other={{ question: 'Already have an account?', label: 'Sign in', to: '/signin' }}
     />
   )
