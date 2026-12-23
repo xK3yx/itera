@@ -183,6 +183,8 @@ def _messages(skill: str, request: dict, courses=()) -> list[dict]:
     if request.get("background"):
         lines.append(f"Background (what they already know): {request['background']}")
         lines.append("Leave out what the background already covers; start where it ends.")
+        lines.append("If the background says they lack something this subject needs, the first step teaches the "
+                     "minimum of it in plain words, before anything builds on it.")
     budget = budget_of(request.get("weeks"), request.get("hours_per_week"))
     if budget:
         lines.append(f"Time available: {budget:g} hours in total. The step hours must add up to no more than that.")

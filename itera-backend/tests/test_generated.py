@@ -113,6 +113,19 @@ async def test_the_prompt_carries_background_and_goal(llm):
     assert "leave out what the background already covers" in prompt.lower()
 
 
+async def test_what_the_learner_lacks_is_taught_first(llm):
+    fake = llm(_outline())
+    await outline("computational neuroscience", {"text": "computational neuroscience",
+                                                 "background": "Python and basic calculus, no biology"})
+    prompt = " ".join(fake.text().split()).lower()
+    assert "lack something this subject needs" in prompt
+    assert "the first step teaches the minimum of it in plain words, before anything builds on it" in prompt
+    assert "leave out what the background already covers" in prompt
+    fake = llm(_outline())
+    await outline("watercolour", {"text": "watercolour"})
+    assert "lack something" not in fake.text()
+
+
 DRIFT = [f"Topic {n}" for n in range(1, 7)]
 
 
