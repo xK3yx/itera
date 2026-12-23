@@ -1,5 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import useAuthStore from '../store/authStore'
 import { fakeApi, json } from './fakeApi'
 import { renderApp } from './render'
@@ -18,6 +18,10 @@ const pathway = (fields = {}) => ({
 })
 
 const DUE = '2026-12-25T10:00:00+00:00'
+
+// The day is fixed, so the date below always reads "25 December". Timers stay real.
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-20T10:00:00+00:00') }))
+afterEach(() => vi.useRealTimers())
 const saved = (card = { box: 2, due_at: DUE, learned_at: null, last_mark: 'got' }) =>
   json({ entry: { id: 'e1' }, card, step_state: 'recalled' }, 201)
 
