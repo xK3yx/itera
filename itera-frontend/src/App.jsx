@@ -10,6 +10,7 @@ import StartPage from './features/start/StartPage'
 import { useTitle } from './hooks/useTitle'
 import useAuthStore from './store/authStore'
 import Shell from './ui/Shell'
+import WakeNotice from './ui/WakeNotice'
 
 // Loaded when first opened: a first visit needs none of them.
 const RecallPage = lazy(() => import('./features/recall/RecallPage'))
@@ -46,11 +47,14 @@ export default function App() {
   // The print view is a document: no top bar, nothing around it.
   if (useMatch('/p/:pid/print')) {
     return (
-      <Suspense fallback={null}>
-        <Routes>
-          <Route path="/p/:pid/print" element={<PrintPage />} />
-        </Routes>
-      </Suspense>
+      <>
+        <Suspense fallback={null}>
+          <Routes>
+            <Route path="/p/:pid/print" element={<PrintPage />} />
+          </Routes>
+        </Suspense>
+        <WakeNotice />
+      </>
     )
   }
   return (
