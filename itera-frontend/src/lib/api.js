@@ -24,15 +24,16 @@ function detailMessage(detail) {
 }
 
 // What `read` makes of the response of a request that worked; anything else is thrown as an ApiError.
-// Unless it is a stream, the request is given up after 30 seconds, reading the answer included.
-export async function request(path, { method = 'GET', body, signal, stream = false } = {}, read = (response) => response) {
+// Unless it is a stream, the request is given up after `timeout` (30 seconds), reading the answer included.
+export async function request(path, options = {}, read = (response) => response) {
+  const { method = 'GET', body, signal, stream = false, timeout = GIVE_UP_AFTER_MS } = options
   const base = apiBase()
-  if (base) await whenAwake(signal) // waking a sleeping server doesn't count towards the 30 seconds
+  if (base) await whenAwake(signal) // waking a sleeping server doesn't count towards the time
   const limit = new AbortController()
   const giveUp = () => limit.abort()
   if (signal?.aborted) giveUp()
   signal?.addEventListener('abort', giveUp, { once: true })
-  const timer = stream ? undefined : setTimeout(giveUp, GIVE_UP_AFTER_MS)
+  const timer = stream ? undefined : setTimeout(giveUp, timeout)
   try {
     return await read(await send(base + path, path, { method, body, signal: limit.signal }))
   } catch (error) {

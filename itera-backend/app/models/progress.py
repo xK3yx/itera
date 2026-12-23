@@ -34,7 +34,7 @@ class RecallEntry(Base):
     text = Column(Text, nullable=False)
     built = Column(Text, nullable=True)
     mark = Column(String, nullable=False)  # got | partly | missed
-    feedback = Column(JSONB(none_as_null=True), nullable=True)  # {covered, missed, advice}
+    feedback = Column(JSONB(none_as_null=True), nullable=True)  # {covered, missed, advice, wrong?}
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 

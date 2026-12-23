@@ -63,7 +63,8 @@ async def test_feedback_is_graded_and_returned(client, db_session, llm):
     llm.say({"covered": [0, 2], "missed": [1, 3], "advice": "  Say what b means.  "})
     res = await ask(client, entry_id, alice)
     assert res.status_code == 200, res.text
-    assert res.json() == {"feedback": {"covered": [0, 2], "missed": [1, 3], "advice": "Say what b means."}}
+    assert res.json() == {"feedback": {"covered": [0, 2], "missed": [1, 3], "advice": "Say what b means.",
+                                       "wrong": []}}
 
     call = llm.calls[0]
     assert call["temperature"] == 0
@@ -221,3 +222,70 @@ async def test_a_used_up_day_is_said_instead_of_a_general_error(client, db_sessi
     llm.say(DailyLimitError())
     res = await ask(client, entry_id, alice)
     assert (res.status_code, res.json()["detail"]) == (429, str(DailyLimitError()))
+
+
+def _graded(monkeypatch, **reply):
+    """The model calls every point covered, with whatever else the test adds."""
+    async def fake(messages, **kwargs):
+        return {"covered": [0, 1], "missed": [], "praise": "Well said.", "advice": "Look again.", **reply}
+
+    monkeypatch.setattr(feedback, "tracked_llm_call_with_json_retry", fake)
+
+
+SPIKE = "Sodium channels open and sodium leaves the cell,\nwhich makes the spike."
+FIX = "Sodium flows into the cell, which is what drives the spike."
+
+
+def _wrong(point=1, quote="sodium leaves the cell", correction=FIX):
+    return {"point": point, "quote": quote, "correction": correction}
+
+
+async def test_a_wrong_statement_is_returned_and_its_point_is_not_covered(monkeypatch):
+    _graded(monkeypatch, wrong=[_wrong()],
+            lists=[_listed(1, sodium=True, potassium=True, leak=True)])
+    result = await feedback.grade(["capacitance", "currents"], SPIKE, None)
+    assert result["wrong"] == [{"point": 1, "quote": "sodium leaves the cell", "correction": FIX}]
+    assert (result["covered"], result["missed"]) == ([0], [1])
+    assert result["advice"] == "Look again."
+
+
+@pytest.mark.parametrize("quote", ["Sodium  LEAVES the cell", '"sodium leaves the cell."', "the cell, which makes"])
+async def test_a_quote_is_found_whatever_its_case_spacing_or_marks(monkeypatch, quote):
+    _graded(monkeypatch, wrong=[_wrong(quote=quote)])
+    assert len((await feedback.grade(["a", "b"], SPIKE, None))["wrong"]) == 1
+
+
+async def test_a_quote_may_come_from_what_they_built(monkeypatch):
+    _graded(monkeypatch, wrong=[_wrong(quote="returns sorted input")])
+    result = await feedback.grade(["a", "b"], "I wrote a sort.", "It returns sorted input in O(1).")
+    assert result["covered"] == [0]
+
+
+@pytest.mark.parametrize("wrong", [
+    None, "none", [None], [_wrong(quote="potassium rushes in")], [_wrong(point=2)], [_wrong(point=-1)],
+    [_wrong(point=True)], [_wrong(quote="")], [_wrong(quote='". "')], [_wrong(correction="  ")],
+    [{"point": 1, "quote": "sodium leaves the cell"}],
+], ids=str)
+async def test_an_unfounded_wrong_statement_is_dropped(monkeypatch, wrong):
+    _graded(monkeypatch, wrong=wrong)
+    result = await feedback.grade(["a", "b"], SPIKE, None)
+    assert (result["wrong"], result["covered"], result["advice"]) == ([], [0, 1], "Well said.")
+
+
+async def test_at_most_three_wrong_statements(monkeypatch):
+    words = ["Sodium", "channels", "open", "spike"]
+    _graded(monkeypatch, wrong=[_wrong(quote=w) for w in words])
+    assert [w["quote"] for w in (await feedback.grade(["a", "b"], SPIKE, None))["wrong"]] == words[:3]
+
+
+async def test_the_advice_names_the_part_the_learner_has_not_finished(monkeypatch):
+    _graded(monkeypatch, unfinished="plotting the voltage trace.")
+    result = await feedback.grade(["a", "b"], "Done, but I haven't finished the plot.", None)
+    assert result["advice"] == "Still to finish: plotting the voltage trace. Well said."
+
+
+def test_the_prompt_asks_for_wrong_statements_and_unfinished_work():
+    prompt = " ".join(feedback.SYSTEM.split()).lower()
+    for part in ('"wrong"', '"quote"', '"correction"', '"unfinished"', "exact words", "simplification",
+                 "empty list", "established knowledge"):
+        assert part in prompt, part

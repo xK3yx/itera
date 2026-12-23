@@ -14,6 +14,7 @@ import KeyPoints from './Feedback'
 const TEXT_MAX = 4000
 const COUNT_FROM = 3500
 const BUILT_MAX = 1000
+const FEEDBACK_WAIT_MS = 90_000 // a model that thinks can take longer than other requests may
 const MARKS = [
   ['got', 'Got it', 'You explained it without looking.'],
   ['partly', 'Partly', 'Some of it, with gaps.'],
@@ -84,7 +85,7 @@ export default function RecallCard({ step, pathwayId, onSaved, onSaving, onNext,
     enabled: Boolean(saved),
   })
   const feedback = useMutation({
-    mutationFn: () => api(`/api/progress/entries/${saved.entry.id}/feedback`, { method: 'POST' }),
+    mutationFn: () => api(`/api/progress/entries/${saved.entry.id}/feedback`, { method: 'POST', timeout: FEEDBACK_WAIT_MS }),
   })
 
   // Pressing Next or Skip replaces the card, so the new one takes the focus.

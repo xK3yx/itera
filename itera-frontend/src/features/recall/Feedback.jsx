@@ -11,6 +11,11 @@ export default function KeyPoints({ points, feedback }) {
       {points.length === 0 && <p className="text-muted">This step has no key points.</p>}
       {feedback ? (
         <>
+          {feedback.wrong?.map((wrong) => (
+            <p key={`${wrong.point}:${wrong.quote}`} className="mb-3 in-[.ruled]:mb-[34px]">
+              <strong>Check this:</strong> &quot;{wrong.quote}&quot;. {wrong.correction}
+            </p>
+          ))}
           <ul aria-label="Feedback on each key point">
             {points.map((point, n) => (
               <li key={point}>
