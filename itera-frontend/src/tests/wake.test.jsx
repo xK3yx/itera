@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fakeApi, json } from './fakeApi'
 
 const API = 'https://api.example.test'
-const HEALTH = `GET ${API}/health`
+const HEALTH = `GET ${API}/api/awake`
 const NOTICE = 'Waking up Itera. This takes about a minute.'
 const NOTE =
   'This is a free hosted copy. Your account, pathways and notes are stored online, and text you send to the AI goes to Groq.'
@@ -68,7 +68,7 @@ describe('hosted', () => {
     const events = []
     for await (const event of sse('/api/s')) events.push(event.type)
     expect(events).toEqual(['done'])
-    expect(server.calls.map((c) => c.path)).toEqual([`${API}/health`, `${API}/api/x`, `${API}/api/s`])
+    expect(server.calls.map((c) => c.path)).toEqual([`${API}/api/awake`, `${API}/api/x`, `${API}/api/s`])
   })
 
   it('holds a request until the API answers instead of failing it', async () => {
@@ -156,13 +156,13 @@ describe('hosted', () => {
     await api('/api/x')
     await pass(9 * 60_000)
     await api('/api/x')
-    expect(server.of('GET', `${API}/health`)).toHaveLength(1)
+    expect(server.of('GET', `${API}/api/awake`)).toHaveLength(1)
     await pass(9 * 60_000) // 9 minutes since the last answer: still awake
     await api('/api/x')
-    expect(server.of('GET', `${API}/health`)).toHaveLength(1)
+    expect(server.of('GET', `${API}/api/awake`)).toHaveLength(1)
     await pass(11 * 60_000)
     await api('/api/x')
-    expect(server.of('GET', `${API}/health`)).toHaveLength(2)
+    expect(server.of('GET', `${API}/api/awake`)).toHaveLength(2)
   })
 
   it('asks for a minute when the API cannot be reached', async () => {

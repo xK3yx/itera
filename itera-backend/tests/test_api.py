@@ -39,3 +39,10 @@ async def test_old_roadmap_routes_are_gone(client):
     assert (await client.get("/api/v3/roadmaps/", headers=headers)).status_code == 404
     res = await client.post("/api/v1/admin/reindex-all", headers=headers)
     assert res.status_code == 404
+
+
+async def test_the_site_has_its_own_awake_check(client):
+    """EasyPrivacy, in Brave and most ad blockers, blocks "||onrender.com/health"."""
+    res = await client.get("/api/awake")
+    assert res.status_code == 200
+    assert res.json() == (await client.get("/health")).json()

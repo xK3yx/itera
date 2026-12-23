@@ -108,7 +108,7 @@ it('counts the 30 seconds from when a sleeping server has woken', async () => {
   clock()
   let up = false
   vi.stubGlobal('fetch', (url, init = {}) => {
-    if (!url.endsWith('/health')) return givenUp(init.signal)
+    if (!url.endsWith('/api/awake')) return givenUp(init.signal)
     return up ? Promise.resolve(json({ status: 'healthy' })) : Promise.reject(new TypeError('Failed to fetch'))
   })
   const fresh = (await import('../lib/api')).api

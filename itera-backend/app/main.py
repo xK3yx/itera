@@ -63,6 +63,8 @@ app.include_router(progress.router)
 app.include_router(guide.router)
 
 
+# The site asks /api/awake: ad blockers (EasyPrivacy, so Brave too) block "onrender.com/health".
+@app.get("/api/awake")
 @app.get("/health")
 async def health_check():
     return {
