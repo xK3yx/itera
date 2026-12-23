@@ -6,6 +6,8 @@ from pathlib import Path
 
 from pydantic import Field, ValidationError
 from pydantic_settings import BaseSettings
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
 from app.env_files import SECRET_KEYS, ensure_local_secrets, read_env_file
 
@@ -19,6 +21,7 @@ class Settings(BaseSettings):
     app_name: str = "Itera"
     debug: bool = False
     secret_key: str
+    port: int = 8000  # a host such as Render sets PORT
 
     # Database
     database_url: str
@@ -65,6 +68,8 @@ class Settings(BaseSettings):
 
     # Trusted proxies in front of the API, for the visitor's address. 1 behind our own nginx (compose sets it).
     proxy_hops: int = Field(default=0, ge=0)
+    # A header the host's edge sets to the visitor's address (Render: CF-Connecting-IP). Empty: none is believed.
+    client_ip_header: str = ""
 
     # JWT
     jwt_secret_key: str
@@ -103,6 +108,31 @@ _HINTS = {
 }
 
 
+def database_url(raw: str) -> str:
+    """The address as asyncpg takes it, from the one a host shows (Neon's postgresql://...?sslmode=require).
+
+    asyncpg knows neither `sslmode` nor `channel_binding`, and its prepared statements break behind a
+    transaction pooler, so a `-pooler` host is refused. Any other address is returned as it was written."""
+    try:
+        url = make_url(raw)
+    except (ArgumentError, ValueError):
+        return raw  # the database connection will say what is wrong with it
+    if url.drivername not in ("postgres", "postgresql", "postgresql+asyncpg"):
+        return raw
+    if (url.host or "").split(".")[0].endswith("-pooler"):
+        raise SystemExit(
+            "Itera cannot start: DATABASE_URL points at a pooled host (-pooler). Use the direct "
+            "connection string instead (in Neon, click Connect and turn Connection pooling off)."
+        )
+    if url.drivername == "postgresql+asyncpg" and not {"sslmode", "channel_binding"} & url.query.keys():
+        return raw
+    sslmode = url.query.get("sslmode")
+    url = url.set(drivername="postgresql+asyncpg").difference_update_query(["sslmode", "channel_binding"])
+    if sslmode:
+        url = url.update_query_dict({"ssl": sslmode})
+    return url.render_as_string(hide_password=False)
+
+
 def load_settings(env_file: Path | None = None, state_dir: Path | None = None) -> Settings:
     """Build Settings. Precedence: environment variables > secrets.env > .env."""
     env_file = Path(env_file) if env_file else _ENV_FILE
@@ -122,6 +152,9 @@ def load_settings(env_file: Path | None = None, state_dir: Path | None = None) -
         for key in SECRET_KEYS:
             if not values.get(key) or values[key].startswith("change-me"):
                 values[key] = secrets.token_urlsafe(48)[:64]
+
+    if "DATABASE_URL" in values:
+        values["DATABASE_URL"] = database_url(values["DATABASE_URL"])
 
     fields = {n.upper(): n for n in Settings.model_fields}
     try:
