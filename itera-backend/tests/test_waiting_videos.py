@@ -215,3 +215,16 @@ async def test_a_build_with_a_video_on_every_step_does_not_wait(db_session, monk
     # The first search's playlist is every step's fallback.
     assert all(any(r["url"] == listing() or "watch" in r["url"] for r in s.resources) for s in draft.steps)
     assert draft.videos_waiting is False
+
+
+async def test_the_job_keeps_a_strong_video_the_model_turned_down(db_session, monkeypatch):
+    async def none_fits(messages, **kwargs):
+        return {"videos": {"1": 0, "2": 0}}
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", none_fits)
+    course = {"PL1": ("Data Structures and Algorithms full course",
+                      [("f", "6-7 Formulas and functions"), ("c", "Charts")])}
+    await _waiting(db_session, "p1", steps=[_step(1, "Formulas and functions", []), _step(2, "Pie charts", [])])
+    async with client(YouTube(course)) as http:
+        assert await jobs.fill_videos(db_session, http) == 1
+    assert await _resources(db_session, "p1") == [[watch("f")], []]

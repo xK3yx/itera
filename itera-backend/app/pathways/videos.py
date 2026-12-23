@@ -115,6 +115,12 @@ def _joined(text: str) -> set[str]:
 _GENERIC = {_stem(w) for w in rs.GENERIC_WORDS}  # to compare with stemmed words
 
 
+def names_the_step(step_title: str, skill: str, video_title: str) -> bool:
+    """The video's title has two or more of the step's own words: not the skill's, not generic ones."""
+    own = _words(step_title) - _words(skill) - _GENERIC
+    return len(own & (_words(video_title) | _joined(video_title))) >= 2
+
+
 def _match(step, skill: str, pool: dict, allowed: Callable[[str], bool]) -> list[dict]:
     """The step's up to five best videos, best first."""
     shared = _words(skill)  # nearly every video in the pool has these

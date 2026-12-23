@@ -6,6 +6,7 @@ import pytest
 
 from app.models.catalogue import Course, CourseUnit
 from app.pathways import books, generated, wikipedia
+from app.pathways.drafts import StepDraft
 from app.pathways.videos import Found
 from app.pathways.generated import OutlineError, build_generated, fill_step, outline
 from tests.conftest import with_topics
@@ -873,3 +874,38 @@ async def test_the_topic_list_is_the_courses_own_and_every_topic_gets_a_step(llm
     prompt = fake.text()
     assert "as the course's syllabus would, before thinking about the time available" in prompt
     assert "several topics in one step" in prompt and "none left out" in prompt
+
+
+def _candidate(title, url="https://www.youtube.com/watch?v=x&list=PL1"):
+    return {"kind": "video", "title": title, "url": url, "source": "c"}
+
+
+async def _after_a_zero(monkeypatch, title, candidates, skill="excel"):
+    """The titles a step is left with when the model answers 0 for it."""
+    async def none_fits(messages, **kwargs):
+        return {"videos": {"1": 0}}
+
+    monkeypatch.setattr(generated, "tracked_llm_call_with_json_retry", none_fits)
+    draft = StepDraft(title, "g", 1, ["a", "b", "c"])
+    draft.videos = list(candidates)
+    await generated._choose_videos([draft], set(), skill)
+    return [v["title"] for v in draft.videos]
+
+
+async def test_a_zero_keeps_a_best_video_that_shares_two_words_of_the_step(monkeypatch):
+    kept = await _after_a_zero(monkeypatch, "Formulas and functions",
+                               [_candidate("6-7 Formulas and functions"), _candidate("Charts")])
+    assert kept == ["6-7 Formulas and functions"]
+
+
+@pytest.mark.parametrize("skill, title, candidates", [
+    ("excel", "Formulas and functions", [_candidate("Functions in depth")]),  # one word
+    ("excel formulas", "Excel formulas and functions", [_candidate("Excel formulas and functions")]),  # the skill's
+    ("excel", "Software tools", [_candidate("Software tools")]),  # generic words
+    ("excel", "Formulas and functions",
+     [_candidate("Charts"), _candidate("Formulas and functions")]),  # only the best-ranked counts
+    ("excel", "Formulas and functions",
+     [_candidate("Formulas and functions course", "https://www.youtube.com/playlist?list=PL1")]),  # the fallback
+])
+async def test_a_zero_otherwise_leaves_the_step_without(monkeypatch, skill, title, candidates):
+    assert await _after_a_zero(monkeypatch, title, candidates, skill) == []

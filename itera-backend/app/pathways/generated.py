@@ -21,7 +21,7 @@ from app.pathways.formal_routes import committed_routes, formal_route_fields, ma
 from app.pathways.matcher import close_match, normalise_skill
 from app.pathways.practice import committed_platforms, practice_for
 from app.pathways.verify import verify_many
-from app.pathways.videos import step_videos
+from app.pathways.videos import names_the_step, step_videos
 from app.pathways.wikipedia import readings
 from app.services.llm_client import DailyLimitError
 from app.services.llm_tracker import tracked_llm_call_with_json_retry
@@ -307,8 +307,9 @@ _CHOOSE = (
 )
 
 
-async def _choose_videos(steps: list[StepDraft], languages: set[str]) -> None:
-    """One request for the whole pathway: each step keeps the model's pick, or nothing for 0.
+async def _choose_videos(steps: list[StepDraft], languages: set[str], skill: str) -> None:
+    """One request for the whole pathway: each step keeps the model's pick. For 0 it keeps nothing, unless
+    its best-ranked video (never the fallback playlist) plainly names the step.
 
     A step the model doesn't answer properly keeps its ranked list, and so do all when the request fails."""
     lines = [f"The learner's programming language: {', '.join(sorted(languages))}"] if languages else []
@@ -330,7 +331,11 @@ async def _choose_videos(steps: list[StepDraft], languages: set[str]) -> None:
     for number, step in enumerate(steps, 1):
         pick = picks.get(str(number))
         if type(pick) is int and 0 <= pick <= len(step.videos):
-            step.videos = step.videos[pick - 1:pick] if pick else []
+            if pick:
+                step.videos = step.videos[pick - 1:pick]
+            else:
+                step.videos = [v for v in step.videos[:1]
+                               if "/playlist?" not in v["url"] and names_the_step(step.title, skill, v["title"])]
 
 
 async def fill_step(
@@ -464,7 +469,7 @@ async def build_generated(
     if found:
         for draft, candidates in zip(steps, found.candidates):
             draft.videos = video_resources(candidates)
-    await _choose_videos(steps, languages)
+    await _choose_videos(steps, languages, skill)
     watched: set[str] = set()
     for draft in steps:
         _add_video(draft, watched)
@@ -504,7 +509,7 @@ async def add_missing_videos(db: AsyncSession, client: httpx.AsyncClient, pid: s
         stopped = found.stopped
         for draft, candidates in zip(drafts.values(), found.candidates):
             draft.videos = video_resources(candidates)
-        await _choose_videos(missing, languages)
+        await _choose_videos(missing, languages, skill)
 
     pathway = (await db.execute(query)).scalar_one()  # as it is now: the lookups took a while
     used = {r["url"] for s in pathway.steps for r in s.resources if r["kind"] == "video"}
