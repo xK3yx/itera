@@ -31,6 +31,8 @@ LINKS_REFRESH_AFTER = timedelta(days=6)
 BOOKS_REFRESH_AFTER = CACHE_FOR - DAY
 ANONYMOUS_LIFETIME = timedelta(days=90)
 CHUNK = 500
+# A host that sleeps restarts the process: what a sweep has checked is saved as it goes.
+SAVE_LINKS_EVERY = 50
 VIDEOS_EVERY = timedelta(hours=3)
 VIDEOS_PER_RUN = 10
 
@@ -122,8 +124,9 @@ async def sweep_links(db: AsyncSession, client: httpx.AsyncClient) -> int:
         or (not known[url][0] and is_transient(known[url][1]))
     ]
     if stale:
-        await verify_many(stale, client, db, max_age=timedelta(0))
-        await db.commit()
+        for start in range(0, len(stale), SAVE_LINKS_EVERY):
+            await verify_many(stale[start:start + SAVE_LINKS_EVERY], client, db, max_age=timedelta(0))
+            await db.commit()
         known = await _checks(db, urls)
 
     dead = {url for url, (ok, status, _) in known.items() if _definitely_dead(ok, status)}
