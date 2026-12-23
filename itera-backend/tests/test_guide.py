@@ -520,7 +520,7 @@ def test_the_guide_is_asked_for_lists_and_code_blocks_not_tables():
     from app.routers.guide import SYSTEM
     prompt = SYSTEM.lower()
     assert "short paragraphs, lists and fenced code blocks" in prompt
-    assert "never tables" in prompt and "at most 150 words" in prompt
+    assert "never tables" in prompt and "at most 120 words" in prompt
     assert "plain text" in prompt and "o(n^2)" in prompt and "never latex" in prompt
 
 
@@ -530,3 +530,16 @@ async def test_a_used_up_day_is_said_in_the_guide(client, db_session, model):
     got = await events(client, alice)
     assert got == [{"type": "error", "message": str(DailyLimitError())}]
     assert [m["role"] for m in await conversation(client, alice)] == ["user"]
+
+
+async def test_the_guides_reply_has_an_output_limit(monkeypatch, client, db_session, model):
+    asked, stream = [], llm_tracker.tracked_llm_stream
+
+    def watch(messages, **kwargs):
+        asked.append(kwargs.get("max_tokens"))
+        return stream(messages, **kwargs)
+
+    monkeypatch.setattr(llm_tracker, "tracked_llm_stream", watch)
+    alice, _ = await seed(db_session, client)
+    await events(client, alice)
+    assert asked == [450]

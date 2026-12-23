@@ -32,6 +32,38 @@ def test_the_address_is_read_from_the_right(monkeypatch, hops, forwarded, expect
     assert client_address(_request(*forwarded)) == expected
 
 
+@pytest.mark.parametrize("address, counted_as", [
+    ("2001:db8:1:2:aaaa:bbbb:cccc:dddd", "2001:db8:1:2::/64"),
+    ("2001:DB8:1:2::1", "2001:db8:1:2::/64"),       # one visitor, however they write it
+    ("2001:db8:1:3::1", "2001:db8:1:3::/64"),       # another network
+    ("fe80::1%eth0", "fe80::/64"),
+    ("::ffff:203.0.113.7", "203.0.113.7"),          # an IPv4 visitor, not one shared /64 for all of them
+    ("203.0.113.7", "203.0.113.7"),
+    ("testclient", "testclient"),
+])
+def test_an_ipv6_visitor_is_counted_by_their_network(monkeypatch, address, counted_as):
+    monkeypatch.setattr(get_settings(), "proxy_hops", 0)
+    assert client_address(_request(peer=address)) == counted_as
+    monkeypatch.setattr(get_settings(), "proxy_hops", 1)
+    assert client_address(_request(address)) == counted_as
+
+
+async def test_another_address_in_the_same_network_gets_no_fresh_limit(env, limits, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(limits, "proxy_hops", 1)
+
+    async def post(path, body, address):
+        res = await env.client.post(path, json=body, headers={"X-Forwarded-For": address})
+        await _finish()
+        return res.status_code
+
+    made = [await post("/api/pathways/", {"text": "watercolour painting"}, f"2001:db8::{n}") for n in (1, 2, 3)]
+    assert made == [201, 201, 429]
+
+    wrong = {"email": "nobody@example.com", "password": "wrong-password"}
+    tries = [await post("/api/v1/auth/login", wrong, f"2001:db8:9::{n:x}") for n in range(1, 12)]
+    assert tries == [401] * 10 + [429]
+
+
 def test_no_proxies_are_trusted_by_default():
     assert Settings.model_fields["proxy_hops"].default == 0
 
