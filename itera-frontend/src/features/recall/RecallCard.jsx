@@ -14,6 +14,8 @@ import KeyPoints from './Feedback'
 const TEXT_MAX = 4000
 const COUNT_FROM = 3500
 const BUILT_MAX = 1000
+// Grammarly's documented switches: its floating icons would cover the back of the card.
+const NO_GRAMMARLY = { 'data-gramm': 'false', 'data-gramm_editor': 'false', 'data-enable-grammarly': 'false' }
 const FEEDBACK_WAIT_MS = 90_000 // a model that thinks can take longer than other requests may
 const MARKS = [
   ['got', 'Got it', 'You explained it without looking.'],
@@ -139,6 +141,7 @@ export default function RecallCard({ step, pathwayId, onSaved, onSaving, onNext,
               </header>
               <form onSubmit={flip} className="flex flex-1 flex-col">
                 <textarea
+                  {...NO_GRAMMARLY}
                   aria-labelledby={`${id}-question`}
                   aria-describedby={empty ? `${id}-empty` : undefined}
                   aria-invalid={empty || undefined}
@@ -171,6 +174,7 @@ export default function RecallCard({ step, pathwayId, onSaved, onSaving, onNext,
                   )}
                 </div>
                 <textarea
+                  {...NO_GRAMMARLY}
                   id={`${id}-built`}
                   aria-describedby={help ? `${id}-help` : undefined}
                   className="lined-field -mb-px min-h-[74px] grow px-4 wide:px-7"

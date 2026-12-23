@@ -16,7 +16,7 @@ from app.database import AsyncSessionLocal
 from app.models.catalogue import Course
 from app.models.pathway import Pathway, PathwayBook, PathwayStep, new_public_id
 from app.pathways.anchored import build_anchored, place_books
-from app.pathways.books import find_books, reading_cache_key
+from app.pathways.books import find_books, reading_cache_key, unique_authors
 from app.pathways.drafts import PathwayDraft, StepDraft
 from app.pathways.generated import OutlineError, build_generated
 from app.pathways.matcher import match_request, normalise_skill, split_background
@@ -106,8 +106,13 @@ def step_payload(step) -> dict:
     return {"id": str(step.id), **{name: getattr(step, name) for name in STEP_FIELDS}}
 
 
+def _shown_book(book: dict) -> dict:
+    """Pathways and caches from before authors were listed once still hold the repeats."""
+    return {**book, "authors": unique_authors(book["authors"] or [])}
+
+
 def book_payload(book) -> dict:
-    return {name: getattr(book, name) for name in BOOK_COLUMNS}
+    return _shown_book({name: getattr(book, name) for name in BOOK_COLUMNS})
 
 
 def _step_row(pid: str, position: int, draft: StepDraft) -> PathwayStep:
@@ -126,7 +131,7 @@ def _book_rows(pid: str, books: list[dict]) -> list[PathwayBook]:
 def _books_event(books: list[dict], step_books: dict) -> dict:
     return {
         "type": "books",
-        "books": [{k: book.get(k) for k in BOOK_COLUMNS} for book in books],
+        "books": [_shown_book({k: book.get(k) for k in BOOK_COLUMNS}) for book in books],
         "step_books": {str(position): book for position, book in step_books.items()},
     }
 

@@ -13,7 +13,7 @@ from sqlalchemy import delete, func, select
 from app.guide import context, suggest
 from app.models.llm_call_log import LLMCallLog
 from app.models.message import Message
-from app.models.pathway import Pathway, PathwayStep
+from app.models.pathway import Pathway, PathwayBook, PathwayStep
 from app.models.progress import RecallEntry
 from app.models.session import Session
 from app.models.user import User
@@ -296,6 +296,28 @@ async def test_open_library_down_leaves_books_unverified(client, db_session, mod
     got = await events(client, alice)
     assert got[-1]["type"] == "done"
     assert got[-1]["books"] == [{"title": "Python Crash Course", "author": "Eric Matthes", "verified": False}]
+
+
+OWN = "https://openlibrary.org/works/OL9W"
+
+
+@pytest.mark.parametrize("title, author, verified", [
+    ("Theoretical Neuroscience", "Peter Dayan and Laurence F. Abbott", True),
+    ("Theoretical neuroscience: computational models", "L. F. Abbott", True),
+    ("Neuroscience", "Peter Dayan", False),  # another book
+    ("Theoretical Neuroscience", "Eric Kandel", False),
+])
+async def test_a_book_of_the_pathway_is_checked_there_first(client, db_session, model, web, title, author, verified):
+    alice, _ = await seed(db_session, client)
+    db_session.add(PathwayBook(pathway_id=PID, position=1, work_key="/works/OL9W",
+                               title="Theoretical Neuroscience: Computational and Mathematical Modeling",
+                               authors=["Peter Dayan", "Laurence F. Abbott"], url=OWN))
+    await db_session.commit()
+    web.library_down = True  # Open Library is only asked about a book the pathway doesn't have
+    model.chunks = [f'Read it.\n```books\n{json.dumps([{"title": title, "author": author}])}\n```']
+    got = await events(client, alice)
+    assert got[-1]["books"] == [{"title": title, "author": author, "verified": verified,
+                                 **({"url": OWN} if verified else {})}]
 
 
 async def test_private_addresses_are_never_fetched(client, db_session, model, web):

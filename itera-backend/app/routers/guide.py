@@ -84,7 +84,7 @@ def _event(kind: str, **data) -> str:
     return f"event: {kind}\ndata: {json.dumps({'type': kind, **data})}\n\n"
 
 
-async def _answer(chat_id: uuid.UUID, order: int, messages: list[dict], ticket: dict | None):
+async def _answer(chat_id: uuid.UUID, order: int, messages: list[dict], ticket: dict | None, own: list[dict]):
     async with session_factory() as db:
         raw, held = [], suggest.StreamFilter()
         try:
@@ -106,7 +106,7 @@ async def _answer(chat_id: uuid.UUID, order: int, messages: list[dict], ticket: 
         reply, urls, books = suggest.extract("".join(raw))
         try:
             async with suggest.new_client() as client:
-                checked = await suggest.check(urls, books, client, db)
+                checked = await suggest.check(urls, books, client, db, own)
             await db.commit()
         except Exception:  # noqa: BLE001 - unchecked is not verified
             logger.exception("[Guide] chat %s: could not check suggestions", chat_id)
@@ -137,6 +137,7 @@ async def ask(pid: str, request: GuideMessage, http: Request, user: User = Depen
         select(RecallEntry).where(RecallEntry.user_id == user.id, RecallEntry.pathway_id == pathway.id)
         .order_by(RecallEntry.created_at.desc()).limit(RECENT_CHECKS)))
     about = context.build(pathway, states, recent, request.include_notes, request.step_id)
+    own = [pathways.book_payload(b) for b in pathway.books]  # read now: the session closes before the reply
     ticket = await usage.allow(db, "guide", http, user)  # before the question is saved: a refused one isn't
     try:
         chat_id, history, order = await _ask(db, pathway, user, request.message)
@@ -151,7 +152,7 @@ async def ask(pid: str, request: GuideMessage, http: Request, user: User = Depen
         await usage.give_back(db, ticket)
         await db.commit()
         raise
-    return StreamingResponse(_answer(chat_id, order, messages, ticket), media_type="text/event-stream",
+    return StreamingResponse(_answer(chat_id, order, messages, ticket, own), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 

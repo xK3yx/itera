@@ -38,6 +38,48 @@ def _main_title(title: str) -> str:
     return re.split(r":| [-–—] ", title, maxsplit=1)[0].strip() or title
 
 
+_SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
+
+
+def _name(author: str) -> list[str]:
+    """The name's words, given names first and the surname last."""
+    words = re.findall(r"[^\W\d_]+", same_spelling(author))
+    return [w for w in words if w not in _SUFFIXES] or words
+
+
+def _one_person(a: str, b: str) -> bool:
+    """"James H. Schwartz" and "J.H. Schwartz": one surname, and given names that don't disagree."""
+    a, b = _name(a), _name(b)
+    if not a or not b:
+        return a == b
+    return a[-1] == b[-1] and all(
+        x == y or (min(len(x), len(y)) == 1 and x[0] == y[0]) for x, y in zip(a[:-1], b[:-1]))
+
+
+def unique_authors(authors: list[str]) -> list[str]:
+    """Each person once, under the fullest form of their name."""
+    found: list[str] = []
+    for author in authors:
+        at = next((n for n, other in enumerate(found) if _one_person(author, other)), None)
+        if at is None:
+            found.append(author)
+        elif sum(map(len, _name(author))) > sum(map(len, _name(found[at]))):
+            found[at] = author
+    return found
+
+
+def own_book(candidate: dict, own: list[dict]) -> dict | None:
+    """The pathway's own book that is this one: the same title without its subtitle, by an author it names."""
+    title = utils.default_process(same_spelling(_main_title(candidate["title"])))
+    named = set(_name(candidate["author"]))
+    for book in own:
+        theirs = utils.default_process(same_spelling(_main_title(book["title"])))
+        if (fuzz.ratio(title, theirs) >= TITLE_THRESHOLD
+                and any(_name(a) and _name(a)[-1] in named for a in book["authors"] or [])):
+            return book
+    return None
+
+
 def _words(text: str) -> set[str]:
     found = re.findall(r"[a-z0-9+#]+", same_spelling(text))
     return {w[:-1] if len(w) > 4 and w.endswith("s") and not w.endswith("ss") else w for w in found}
@@ -48,7 +90,7 @@ _FILLER = _words("a an the of for to in on and with how learn learning basics be
 
 def _record(doc: dict) -> dict:
     return {
-        "work_key": doc["key"], "title": doc["title"], "authors": doc["author_name"],
+        "work_key": doc["key"], "title": doc["title"], "authors": unique_authors(doc["author_name"]),
         "year": doc.get("first_publish_year"), "cover_id": doc.get("cover_i"),
         "url": "https://openlibrary.org" + doc["key"],
     }

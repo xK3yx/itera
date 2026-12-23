@@ -119,6 +119,16 @@ describe('the front', () => {
   })
 })
 
+it('turns Grammarly off on both writing areas, so its icons never cover the card', async () => {
+  serve()
+  open()
+  for (const box of [await words(), built()]) {
+    for (const name of ['data-gramm', 'data-gramm_editor', 'data-enable-grammarly']) {
+      expect(box).toHaveAttribute(name, 'false')
+    }
+  }
+})
+
 describe('the back', () => {
   it('puts the words beside the key points, takes focus, and can be turned back', async () => {
     serve()

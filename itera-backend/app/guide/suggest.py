@@ -115,13 +115,19 @@ def unchecked(urls: list[str], books: list[dict]) -> dict:
             "books": [{**b, "verified": False} for b in books]}
 
 
-async def check(urls: list[str], books: list[dict], client: httpx.AsyncClient, db: AsyncSession) -> dict:
-    """{links: [{url, verified}], books: [{title, author, verified, url?}]}. The caller commits."""
+async def check(urls: list[str], books: list[dict], client: httpx.AsyncClient, db: AsyncSession,
+                own: list[dict] = ()) -> dict:
+    """{links: [{url, verified}], books: [{title, author, verified, url?}]}. The caller commits.
+
+    `own` is the pathway's books: one of those needs no lookup."""
     result = unchecked(urls, books)
     ok = await verify_many(urls[:MAX_LINKS], client, db)
     for link in result["links"]:
         link["verified"] = ok.get(link["url"], False)
-    records = await asyncio.gather(*(library._confirm(b, client) for b in books), return_exceptions=True)
+    async def confirm(book: dict) -> dict | None:
+        return library.own_book(book, own) or await library._confirm(book, client)
+
+    records = await asyncio.gather(*map(confirm, books), return_exceptions=True)
     for book, record in zip(result["books"], records):
         if isinstance(record, BaseException):
             logger.warning("[Guide] Open Library lookup failed: %r", record)
