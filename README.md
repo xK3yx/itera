@@ -69,17 +69,14 @@ The AI can be wrong, so check anything important against the reading and the boo
 ## How it works
 
 ```mermaid
-flowchart LR
-    A[You name a skill] --> B{Free course<br>in the catalogue?}
-    B -- Yes --> C[Follow the course and<br>its problem sets]
-    B -- No --> D[AI writes the steps]
-    D --> E[Find videos,<br>reading and books]
-    C --> F[Check the links]
-    E --> F
-    F --> G[Cards appear<br>one by one]
-    G --> H[Recall and<br>mark yourself]
-    H --> I[Review box:<br>1 day to 1 month]
-    I --> H
+flowchart TD
+    A[You name a skill] --> B{Free course in the catalogue?}
+    B -- Yes --> C[Follow the course and its problem sets]
+    B -- No --> D[AI writes the steps, Itera adds videos, reading and books]
+    C --> E[Check the links and show the cards one by one]
+    D --> E
+    E --> F[Recall each step and mark yourself]
+    F <--> G[Review box: 1 day to 1 month]
 ```
 
 A pathway is built in the background, and each step is streamed to the page as soon as it is saved, so you can start reading before the rest is ready. When the main AI model reaches its daily limit, Itera moves to a second one. Course pathways, recall and review don't need AI at all.
